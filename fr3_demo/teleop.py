@@ -23,7 +23,19 @@ from fr3_demo.gel import REGRIP_HOW, REGRIP_LEVEL, GelStreamGuard, limit_twist, 
 from fr3_demo.guide import GuideHeartbeat, choose_guide_mode, describe_guide_failure, hold_message
 from fr3_demo.joystick import JoystickSnapshot, LinuxJoystick, axis, button, shaped_axis
 from fr3_demo.kinematics import WorkspaceBounds, forward_kinematics, resolved_rate_step
-from fr3_demo.replay import DEPTH_RAMP_S, PATH_GAIN, REPLAY_ACTION_SOURCE, ReplayPath, link_replay, run_replay
+from fr3_demo.replay import (
+    DEPTH_RAMP_S,
+    MAX_DEPTH_M,
+    PATH_GAIN,
+    REPLAY_ACTION_SOURCE,
+    DepthProfile,
+    ReplayPath,
+    demo_contact_stretches,
+    link_replay,
+    plan_depth_profile,
+    run_replay,
+    save_command_terms,
+)
 from fr3_demo.settings import default_config_path, load_config, teleop_defaults
 
 LOG = logging.getLogger("fr3_teleop")
@@ -605,6 +617,54 @@ def replay_depth_offset(args: argparse.Namespace) -> np.ndarray:
     return direction / np.linalg.norm(direction) * args.replay_depth_mm / 1000.0
 
 
+def replay_seed(args: argparse.Namespace, demo: Path) -> int:
+    """The seed of one replay's depth profile: drawn afresh, or from --replay-seed and the demonstration's name."""
+
+    session = getattr(args, "replay_seed", None)
+    if session is None:
+        return int(np.random.SeedSequence().generate_state(1)[0])
+    digits = "".join(character for character in demo.name if character.isdigit())
+    return int(np.random.SeedSequence([int(session), int(digits or 0)]).generate_state(1)[0])
+
+
+def replay_depth_profile(args: argparse.Namespace, path: ReplayPath, demo: Path) -> DepthProfile | None:
+    """This replay's own depth profile under --replay-depth-range-mm; None keeps the fixed --replay-depth-mm."""
+
+    depth_range = getattr(args, "replay_depth_range_mm", None)
+    if depth_range is None:
+        return None
+    point = np.asarray(args.contact_limits["contact_point"], dtype=float)
+    direction = np.asarray(args.replay_depth_direction, dtype=float)
+    perturb_mm = float(getattr(args, "replay_perturb_mm", 0.0))
+    # When the demonstration touched, by its own gel; by the tool's height when it has no usable gel signal.
+    stretches = demo_contact_stretches(demo, point, direction) if perturb_mm > 0.0 else None
+    return plan_depth_profile(
+        path,
+        point,
+        direction,
+        depth_range_m=(depth_range[0] / 1000.0, depth_range[1] / 1000.0),
+        perturb_m=perturb_mm / 1000.0,
+        decay_s=float(getattr(args, "replay_perturb_decay_s", 1.0)),
+        every_s=float(getattr(args, "replay_perturb_every_s", 4.0)),
+        seed=replay_seed(args, demo),
+        stretches=stretches or None,
+    )
+
+
+def describe_depth_profile(profile: DepthProfile) -> str:
+    summary = profile.summary()
+    line = f"this replay cuts {summary['nominal_mm']:.1f} mm deeper than demonstrated"
+    if summary["events"]:
+        sizes = ", ".join(f"{amplitude:+.1f}" for _, amplitude in summary["events"])
+        line += (
+            f", with {len(summary['events'])} depth error(s) to put right ({sizes} mm; the tool is down for "
+            f"{summary['contact_s']:.0f} s, judged from the demonstration's {summary['contact_from']})"
+        )
+    elif summary["perturb_mm"] > 0.0:
+        line += "; no depth error was planned: the demonstration never comes down long enough"
+    return line
+
+
 def _end_stream(robot: BambooRobot) -> str | None:
     """Stop the stream; a stream Bamboo already ended reports why instead."""
 
@@ -738,6 +798,8 @@ def replay_from_guide(
     stop_requested: Callable[[], bool],
     gel_guard: Any | None = None,
     rumbler: Any | None = None,
+    episode_metadata: dict[str, Any] | None = None,
+    report: dict[str, Any] | None = None,
 ) -> GuideHeartbeat | None:
     """Replay the demonstration just recorded, record that replay, home, and float the arm again.
 
@@ -750,17 +812,30 @@ def replay_from_guide(
     off the path, or when Bamboo's contact guard ends the stream; a stopped
     replay is kept but marked, and is not followed by homing: guide mode
     comes back where the arm is, so a caught blade can be freed by hand.
+    With --replay-depth-range-mm the depth is this replay's own profile
+    instead (see plan_depth_profile). ``episode_metadata`` goes into the
+    replay's metadata, and ``report`` is filled with what became of it:
+    ``replay`` (its folder, when one was recorded) and ``completed``.
     Returns the new heartbeat, or None when the session is ending.
     """
 
+    profile = None
     try:
         path = ReplayPath.from_episode(demo)
-        offset = replay_depth_offset(args)
-        if np.any(offset):
-            path = path.deepened(offset, args.contact_limits["contact_point"])
+        if getattr(args, "replay_perturb_mm", 0.0) > 0.0 and getattr(args, "replay_depth_range_mm", None) is not None:
+            print("\nReading the demonstration's gel to find when the tool touched...", flush=True)
+        profile = replay_depth_profile(args, path, demo)
+        if profile is not None:
+            path = path.with_depth(profile)
+        else:
+            offset = replay_depth_offset(args)
+            if np.any(offset):
+                path = path.deepened(offset, args.contact_limits["contact_point"])
     except (OSError, KeyError, ValueError) as error:
         print(f"\nNot replaying {demo.name}: {error}.")
         return heartbeat
+    if profile is not None:
+        print(f"\nDepth: {describe_depth_profile(profile)}.")
     if heartbeat is not None:
         heartbeat.stop()
     robot.stop_guide()
@@ -805,7 +880,9 @@ def replay_from_guide(
         if reason is not None:
             print(f"Replay skipped: {reason}.")
         else:
-            stopped = not _record_replay(robot, args, path, demo, collector, controls, gel_guard, rumbler)
+            stopped = not _record_replay(
+                robot, args, path, demo, collector, controls, gel_guard, rumbler, profile, episode_metadata, report
+            )
             if not stopped:
                 print("Homing...")
                 reason = _guarded_move(robot, args, HOME_JOINTS, homing_interrupted, why_homing_interrupted)
@@ -843,10 +920,15 @@ def _record_replay(
     controls: ReplayControls,
     gel_guard: Any | None,
     rumbler: Any | None,
+    profile: DepthProfile | None = None,
+    episode_metadata: dict[str, Any] | None = None,
+    report: dict[str, Any] | None = None,
 ) -> bool:
     """Replay from the start pose while recording; True when it ran to the end."""
 
-    replay = collector.start_episode(action_source=REPLAY_ACTION_SOURCE, extra_metadata={"replay_of": demo.name})
+    replay = collector.start_episode(
+        action_source=REPLAY_ACTION_SOURCE, extra_metadata={"replay_of": demo.name, **(episode_metadata or {})}
+    )
     if rumbler is not None:
         rumbler.recording_started()
     print(f"⬆️ Recording the replay: {replay}")
@@ -875,19 +957,27 @@ def _record_replay(
             if outcome is not None:
                 raise
             LOG.error("Could not finish the replay's recording: %s", error)
-    link_replay(
-        demo,
-        replay,
-        outcome,
-        {
-            "path_gain": PATH_GAIN,
-            "depth_offset_m": np.round(replay_depth_offset(args), 6).tolist(),
-            "depth_ramp_s": DEPTH_RAMP_S,
-            "max_path_error_limit_rad": args.replay_max_path_error,
-            "max_joint_speed": args.max_joint_speed,
-            "contact_limits": args.contact_limits,
-        },
-    )
+    settings = {
+        "path_gain": PATH_GAIN,
+        "depth_offset_m": np.round(replay_depth_offset(args), 6).tolist(),
+        "depth_ramp_s": DEPTH_RAMP_S,
+        "max_path_error_limit_rad": args.replay_max_path_error,
+        "max_joint_speed": args.max_joint_speed,
+        "contact_limits": args.contact_limits,
+    }
+    if profile is not None:
+        # The nominal depth stands where a fixed offset would; the profile itself is in replay_profile.npz.
+        settings["depth_offset_m"] = np.round(profile.direction * float(profile.nominal_m.max()), 6).tolist()
+        settings["depth_profile"] = profile.summary()
+    try:
+        if profile is not None:
+            profile.save(replay)
+        save_command_terms(replay, outcome)
+    except OSError as error:
+        LOG.error("Could not write the replay's depth profile or command terms: %s", error)
+    link_replay(demo, replay, outcome, settings)
+    if report is not None:
+        report.update(replay=replay, completed=outcome.completed)
     if outcome.completed:
         if rumbler is not None:
             rumbler.recording_stopped()
@@ -1104,6 +1194,45 @@ def _create_parser() -> argparse.ArgumentParser:
         help="which way is deeper, in the robot base frame (default: straight down)",
     )
     parser.add_argument(
+        "--replay-depth-range-mm",
+        type=float,
+        nargs=2,
+        metavar=("LOW", "HIGH"),
+        default=None,
+        help=(
+            "draw each replay's own depth from this range, in mm (within 0 to 3), instead of the fixed "
+            "--replay-depth-mm; the depth of every moment is saved with the replay (replay_profile.npz)"
+        ),
+    )
+    parser.add_argument(
+        "--replay-perturb-mm",
+        type=float,
+        default=0.0,
+        help=(
+            "with --replay-depth-range-mm: let the tool land up to this much too shallow or too deep, in mm, "
+            "and put it right over --replay-perturb-decay-s, again about every --replay-perturb-every-s while "
+            "it is down, so that the recording shows touch being acted on (0 to 1.5; default: none)"
+        ),
+    )
+    parser.add_argument(
+        "--replay-perturb-decay-s",
+        type=float,
+        default=1.0,
+        help="how fast a depth error is put right: it falls to a third in this long (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--replay-perturb-every-s",
+        type=float,
+        default=4.0,
+        help="about how long between depth errors while the tool is down (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--replay-seed",
+        type=int,
+        default=None,
+        help="make the replays' depth profiles repeatable: each is drawn from this and its demonstration's number",
+    )
+    parser.add_argument(
         "--replay-max-path-error",
         type=float,
         # A replay lags a fast demo by up to ~0.03 rad (the stream's acceleration limit, measured on real demos
@@ -1189,6 +1318,22 @@ def _create_parser() -> argparse.ArgumentParser:
         type=int,
         default=180,
         help="height of stored JPEGs; 0 records at the native camera resolution",
+    )
+    parser.add_argument(
+        "--plan",
+        type=Path,
+        default=None,
+        help=(
+            "with --replay: collect against this collection sheet (fr3-peel-plan). Before each demonstration it "
+            "says what to set up, after each replay it asks whether it peeled, checks the replay (fr3-peel-check) "
+            "and says whether it is usable; the ledger is kept next to the sheet"
+        ),
+    )
+    parser.add_argument(
+        "--peel-check",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="with --plan: check every replay as soon as it is recorded (default: on)",
     )
     parser.add_argument(
         "--weigh",
@@ -1319,10 +1464,24 @@ def _validate_args(args: argparse.Namespace, parser: argparse.ArgumentParser) ->
         parser.error("--hand-guide records demonstrations, so it requires --collect (use fr3-collect --hand-guide)")
     replay_tuned = any(
         getattr(args, name) != parser.get_default(name)
-        for name in ("replay_max_path_error", "replay_depth_mm", "replay_depth_direction")
+        for name in (
+            "replay_max_path_error",
+            "replay_depth_mm",
+            "replay_depth_direction",
+            "replay_depth_range_mm",
+            "replay_perturb_mm",
+            "replay_perturb_decay_s",
+            "replay_perturb_every_s",
+            "replay_seed",
+        )
     )
     if replay_tuned and not args.replay:
-        parser.error("--replay-max-path-error and --replay-depth-* only apply with --replay")
+        parser.error("--replay-max-path-error, --replay-depth-*, --replay-perturb-* and --replay-seed only apply with --replay")
+    if args.plan is not None:
+        if not args.replay:
+            parser.error("--plan collects demonstrations and their replays, so it requires --replay")
+        if not args.plan.expanduser().is_file():
+            parser.error(f"--plan {args.plan} does not exist: write it with fr3-peel-plan --write")
     if args.replay:
         if not args.hand_guide:
             parser.error("--replay replays hand-guided demonstrations, so it requires --hand-guide")
@@ -1345,6 +1504,21 @@ def _validate_args(args: argparse.Namespace, parser: argparse.ArgumentParser) ->
             parser.error("--replay-depth-mm must be between 0 and 3")
         if not np.linalg.norm(args.replay_depth_direction) > 0.0:
             parser.error("--replay-depth-direction cannot be zero")
+        limit_mm = MAX_DEPTH_M * 1000.0
+        if args.replay_depth_range_mm is not None:
+            low, high = args.replay_depth_range_mm
+            if not 0.0 <= low <= high <= limit_mm:
+                parser.error(f"--replay-depth-range-mm must be LOW <= HIGH within 0 to {limit_mm:g}")
+            if args.replay_depth_mm != parser.get_default("replay_depth_mm"):
+                parser.error("give --replay-depth-mm (one fixed depth) or --replay-depth-range-mm (one per replay)")
+        if args.replay_perturb_mm and args.replay_depth_range_mm is None:
+            parser.error("--replay-perturb-mm needs --replay-depth-range-mm")
+        if not 0.0 <= args.replay_perturb_mm <= 1.5:
+            parser.error("--replay-perturb-mm must be between 0 and 1.5")
+        if not 0.3 <= args.replay_perturb_decay_s <= 5.0:
+            parser.error("--replay-perturb-decay-s must be between 0.3 and 5")
+        if not 2.0 <= args.replay_perturb_every_s <= 60.0:
+            parser.error("--replay-perturb-every-s must be between 2 and 60")
     if not 50 <= args.guide_watchdog_ms <= 500:
         parser.error("--guide-watchdog-ms must be between 50 and 500")
     if args.guide_max_joint_velocity <= 0:
@@ -1614,7 +1788,14 @@ def run(args: argparse.Namespace) -> int:
                     "Replay: every demonstration starts at home (X homes the arm first if needed). "
                     "Stopping a recording with X homes the arm and waits there while you arrange the "
                     "scene; X then replays the demonstration "
-                    + (f"{args.replay_depth_mm:.1f} mm deeper " if args.replay_depth_mm > 0 else "")
+                    + (
+                        f"{args.replay_depth_range_mm[0]:g} to {args.replay_depth_range_mm[1]:g} mm deeper "
+                        f"(its own depth each time, with errors of up to {args.replay_perturb_mm:g} mm to put right) "
+                        if args.replay_depth_range_mm is not None
+                        else f"{args.replay_depth_mm:.1f} mm deeper "
+                        if args.replay_depth_mm > 0
+                        else ""
+                    )
                     + "under the contact limits"
                     + (" and the gel guard" if gel is not None else "")
                     + ", records the replay as its own episode, and homes. While it waits at home, B and A re-grip "
@@ -1653,6 +1834,15 @@ def run(args: argparse.Namespace) -> int:
             print(controls)
             print("Keep a hand on the physical E-stop.\n")
 
+            peel_session = None
+            if getattr(args, "plan", None) is not None:
+                from fr3_demo.peel_session import PeelSession
+
+                peel_session = PeelSession(args.plan, check=args.peel_check)
+                print(
+                    f"Collection sheet: {peel_session.plan_path} ({len(peel_session.done())} of "
+                    f"{len(peel_session.rows)} configurations have a usable episode)."
+                )
             pending_weights: dict[str, float] = {}
             initial_snapshot = joystick.snapshot()
             last_close_count = initial_snapshot.press_counts[mapping.close_button]
@@ -1726,6 +1916,7 @@ def run(args: argparse.Namespace) -> int:
                         if args.replay and guiding_active and robot is not None:
                             replay_controls = ReplayControls(joystick, mapping, lambda: stop)
                             guiding_active = False
+                            replay_report: dict[str, Any] = {}
                             heartbeat = replay_from_guide(
                                 robot,
                                 args,
@@ -1737,9 +1928,15 @@ def run(args: argparse.Namespace) -> int:
                                 lambda: stop,
                                 None if gel is None else GelStreamGuard(gel),
                                 rumbler,
+                                None if peel_session is None else peel_session.metadata(),
+                                replay_report,
                             )
                             guiding_active = heartbeat is not None
                             last_hold_message = None
+                            if peel_session is not None:
+                                verdict = peel_session.after_replay(replay_report, pause_stream, resume_stream)
+                                if verdict in ("redo", "stop"):
+                                    rumbler.error()
                             if replay_controls.quit and not stop:
                                 request_stop()
                             # The presses that steered the replay are spent.
@@ -1790,7 +1987,13 @@ def run(args: argparse.Namespace) -> int:
                                     resume_stream=resume_stream,
                                 )
                             )
-                        pending = collector.start_episode()
+                        if peel_session is not None:
+                            if peel_session.choose(pause_stream, resume_stream) is None:
+                                print("Not recording: no configuration was taken. Press X to choose again.")
+                                continue
+                            pending = collector.start_episode(extra_metadata=peel_session.metadata())
+                        else:
+                            pending = collector.start_episode()
                         rumbler.recording_started()
                         print(f"\n⬆️ Recording started: {pending}")
                     continue
