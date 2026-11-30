@@ -7,3 +7,6 @@ trial,model,cond,spacer_mm,lemon,peeled,peel_len_cm,end,note
 2,B,L0,0,1,0,0,"safety","peel low, blade stuck, safety violation 重做（旧日志在 trials/peel_v3/logs/redo_20261130_161739）"
 2,B,L0,0,1,0,0,"safety","peel deep, safety violation gel_rest=12.0px 重做（旧日志在 trials/peel_v3/logs/redo_20261130_164631）"
 3,B,L0,0,1,1,2.5,"operator_stop"," gel_rest=1.9px "
+4,A,L0,0,1,1,2.7,"operator_stop"," gel_rest=1.2px "
+5,A,L0,0,2b,1,2.1,"operator_stop"," gel_rest=0.5px "
+6,B,L0,0,2b,0,0,"operator_stop","peel deep gel_rest=2.2px "
