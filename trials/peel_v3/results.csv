@@ -18,3 +18,6 @@ trial,model,cond,spacer_mm,lemon,peeled,peel_len_cm,end,note
 7,A,L20,15,3,1,2.2,"operator_stop"," gel_rest=2.7px 重做（旧日志在 trials/peel_v3/logs/redo_20261130_182345）"
 8,B,L20,15,3,0,0,"operator_stop","aim wrong, no contact gel_rest=0.0px 重做（旧日志在 trials/peel_v3/logs/redo_20261130_182609）"
 9,W,L20,15,3,1,2,"operator_stop"," gel_rest=1.7px 重做（旧日志在 trials/peel_v3/logs/redo_20261130_182741）"
+10,W,L20,15,2b,1,1.9,"operator_stop"," gel_rest=0.8px "
+11,B,L20,15,2b,0,0,"operator_stop","STOP_DEEP aim wrong, knife handle touches lemon gel_rest=0.1px "
+12,A,L20,15,2b,0,0,"operator_stop","peel air gel_rest=0.0px "
