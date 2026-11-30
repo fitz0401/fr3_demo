@@ -1,28 +1,7 @@
 trial,model,cond,spacer_mm,lemon,peeled,peel_len_cm,end,note
-1,A,L0,0,1,0,0,"operator_stop","peel air "
-2,B,L0,0,1,0,0,"operator_stop","peel air "
-1,A,L0,0,1,0,0,"operator_stop","aim wrong, side poke 重做（旧日志在 trials/peel_v3/logs/redo_20261130_160502）"
-1,A,L0,0,1,0,0,"operator_stop","aim wrong, side poke 重做（旧日志在 trials/peel_v3/logs/redo_20261130_161010）"
-1,A,L0,0,1,1,2,"operator_stop"," 重做（旧日志在 trials/peel_v3/logs/redo_20261130_161302）"
-2,B,L0,0,1,0,0,"safety","peel low, blade stuck, safety violation 重做（旧日志在 trials/peel_v3/logs/redo_20261130_161739）"
-2,B,L0,0,1,0,0,"safety","peel deep, safety violation gel_rest=12.0px 重做（旧日志在 trials/peel_v3/logs/redo_20261130_164631）"
-3,B,L0,0,1,1,2.5,"operator_stop"," gel_rest=1.9px "
-4,A,L0,0,1,1,2.7,"operator_stop"," gel_rest=1.2px "
-5,A,L0,0,2b,1,2.1,"operator_stop"," gel_rest=0.5px "
-6,B,L0,0,2b,0,0,"operator_stop","peel deep gel_rest=2.2px "
-7,A,L20,15,3,0,0,"operator_stop","peel deep gel_rest=0.7px "
-7,A,L20,15,3,0,0,"operator_stop","peel deep gel_rest=1.1px 重做（旧日志在 trials/peel_v3/logs/redo_20261130_173455）"
-8,B,L20,15,3,0,0,"operator_stop","peel deep gel_rest=0.1px "
-9,W,L20,15,3,0,0,"operator_stop","peel deep gel_rest=0.2px "
-7,A,L20,15,3,0,0,"operator_stop","lemon loose gel_rest=5.1px 重做（旧日志在 trials/peel_v3/logs/redo_20261130_181840）"
-7,A,L20,15,3,1,2.2,"operator_stop"," gel_rest=2.7px 重做（旧日志在 trials/peel_v3/logs/redo_20261130_182345）"
-8,B,L20,15,3,0,0,"operator_stop","aim wrong, no contact gel_rest=0.0px 重做（旧日志在 trials/peel_v3/logs/redo_20261130_182609）"
-9,W,L20,15,3,1,2,"operator_stop"," gel_rest=1.7px 重做（旧日志在 trials/peel_v3/logs/redo_20261130_182741）"
-10,W,L20,15,2b,1,1.9,"operator_stop"," gel_rest=0.8px "
-11,B,L20,15,2b,0,0,"operator_stop","STOP_DEEP aim wrong, knife handle touches lemon gel_rest=0.1px "
-12,A,L20,15,2b,0,0,"operator_stop","peel air gel_rest=0.0px "
-13,A,L20,15,2b,0,0,"operator_stop","no contact, blade might need regrip before peel gel_rest=0.0px "
-12,A,L20,15,2b,0,0,"operator_stop","peel air gel_rest=0.1px 重做（旧日志在 trials/peel_v3/logs/redo_20261130_191658）"
-13,A,L20,15,2b,0,0,"operator_stop","peel air gel_rest=0.0px 重做（旧日志在 trials/peel_v3/logs/redo_20261130_191913）"
-14,B,L20,15,2b,0,0,"operator_stop","peel air, knife handle close to contact gel_rest=0.1px "
-15,W,L20,15,2b,0,0,"operator_stop","close but peel air gel_rest=0.0px "
+1,A,L0,0,1,1,2,operator_stop, 重做（旧日志在 trials/peel_v3/logs/redo_20261130_161302）
+2,B,L0,0,1,0,0,safety,"peel deep, safety violation gel_rest=12.0px 重做（旧日志在 trials/peel_v3/logs/redo_20261130_164631）"
+3,B,L0,0,1,1,2.5,operator_stop, gel_rest=1.9px 
+4,A,L0,0,1,1,2.7,operator_stop, gel_rest=1.2px 
+5,A,L0,0,2b,1,2.1,operator_stop, gel_rest=0.5px 
+6,B,L0,0,2b,0,0,operator_stop,peel deep gel_rest=2.2px 

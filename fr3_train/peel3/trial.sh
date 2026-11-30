@@ -38,6 +38,15 @@ if [ -n "$ask_lemon" ]; then
 fi
 if [ $c = L0 ]; then spacer=0; else spacer=$(cat "$T/spacer_mm" 2>/dev/null || echo "?"); fi
 
+if [ "$c" = L20 ]; then
+  # 2026-11-30 (user): re-grip before every raised trial, as in the 11-21 collection, then the grip check must pass.
+  read -r -p "每次垫高试验之前先重夹削皮器（B 打开、A 合上），夹好按回车: " _
+  if [ -f fr3_train/peel3/gripcheck.py ]; then
+    python3 fr3_train/peel3/gripcheck.py || { echo "夹持检查没过：再重夹一次，然后重新运行 trial.sh $n" >&2; exit 1; }
+  else
+    echo "!! 还没有 fr3_train/peel3/gripcheck.py：先让 agent 写好并推上来再跑垫高试验" >&2; exit 1
+  fi
+fi
 echo "检查端口 $p 上的模型 ..."
 out=$(fr3-pi05-run --checkpoint peel_force --policy-port "$p" --prompt 'peel the lemon' --server-only 2>&1) \
   || { echo "$out" | tail -5; echo "连不上端口 $p：先在 GPU 机上运行 fr3_train/peel3/serve.sh" >&2; exit 1; }
