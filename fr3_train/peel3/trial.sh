@@ -67,21 +67,23 @@ if [ "$regrip" = 1 ]; then
   echo "!! 结束时凝胶静止偏移 $rest px（训练时 90 % 在 1.4 px 以内）：削皮器在夹爪里转动了。"
   echo "!! 下一次之前重新夹削皮器（B 打开、A 合上，凝胶会在新夹持上归零），对照 fr3_train/peel3/placement_ref.png 最右列。"
 fi
-# Where did the blade first touch the lemon? Within a round the lemon does not move, so a contact far from the
-# training-height trials (L0 mean x 593, y 303 mm; spread <= 16 mm) means the vice is not where it was.
+# Where did the blade first touch the lemon? Warn only when that place is outside the trained placements (no training
+# contact within 30 mm; the trained placements' own spread is <= 24 mm). Within a round all arms face the same lemon.
 python3 - "$base" <<'PY' 2>/dev/null || true
 import json, math, sys
 import numpy as np
 from fr3_demo.kinematics import forward_kinematics
+TRAIN = [(515,256),(587,279),(581,276),(596,268),(619,287),(540,323),(604,280),(539,237),(524,203),(447,233),(565,277),(594,302),(578,307),(551,234),(604,235),(629,245),(624,336),(596,283),(568,289),(609,288),(517,237),(573,314),(565,302),(551,318),(648,357),(565,361),(537,277),(589,367),(414,223)]  # first-contact x, y (mm) of the 29 training replays
 b = sys.argv[1]; d = json.load(open(b + ".json")); z = np.load(b + ".npz")
 gt = next((e["t"] for e in d["events"] if e["event"] == "tactile" and math.hypot(*e["values"][:2]) > 0.5), None)
 if gt is None:
     print("这次凝胶没有记到接触（刀刃没碰到柠檬）。"); sys.exit()
 j = min(int(np.searchsorted(z["steps_t"], gt)), len(z["steps_t"]) - 1); T = forward_kinematics(z["steps_q"][j])
-c = (T[:3, 3] + T[:3, :3] @ np.array([0.0, 0.0, 0.2])) * 1e3; dist = math.hypot(c[0] - 593, c[1] - 303)
-print(f"刀刃碰到柠檬的位置：x {c[0]:.0f} y {c[1]:.0f} z {c[2]:.0f} mm，离训练高度那几次的位置 {dist:.0f} mm")
-if dist > 20:
-    print("!! 超过 20 mm：台钳或柠檬的水平位置和之前不一样。对照 placement_ref.png 摆回去，这一轮（3 次）要重做。")
+c = (T[:3, 3] + T[:3, :3] @ np.array([0.0, 0.0, 0.2])) * 1e3
+near = min(math.hypot(c[0] - x, c[1] - y) for x, y in TRAIN)
+print(f"刀刃碰到柠檬的位置：x {c[0]:.0f} y {c[1]:.0f} z {c[2]:.0f} mm；离最近的训练位置 {near:.0f} mm")
+if near > 30:
+    print("!! 离所有训练过的位置都超过 30 mm，柠檬摆到训练范围外了：摆回训练用过的位置（placement_ref.png），这一轮重做。")
 PY
 read -r -p "是不是因为刀切得太深（或刀柄碰到台钳）才手动停的？[y/n]: " dp; case $dp in y|Y) deep="STOP_DEEP " ;; *) deep="" ;; esac
 read -r -p "削下果皮了吗？[y/n]: " pe; case $pe in y|Y) peeled=1 ;; *) peeled=0 ;; esac
