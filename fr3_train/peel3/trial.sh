@@ -67,6 +67,22 @@ if [ "$regrip" = 1 ]; then
   echo "!! 结束时凝胶静止偏移 $rest px（训练时 90 % 在 1.4 px 以内）：削皮器在夹爪里转动了。"
   echo "!! 下一次之前重新夹削皮器（B 打开、A 合上，凝胶会在新夹持上归零），对照 fr3_train/peel3/placement_ref.png 最右列。"
 fi
+# Where did the blade first touch the lemon? Within a round the lemon does not move, so a contact far from the
+# training-height trials (L0 mean x 593, y 303 mm; spread <= 16 mm) means the vice is not where it was.
+python3 - "$base" <<'PY' 2>/dev/null || true
+import json, math, sys
+import numpy as np
+from fr3_demo.kinematics import forward_kinematics
+b = sys.argv[1]; d = json.load(open(b + ".json")); z = np.load(b + ".npz")
+gt = next((e["t"] for e in d["events"] if e["event"] == "tactile" and math.hypot(*e["values"][:2]) > 0.5), None)
+if gt is None:
+    print("这次凝胶没有记到接触（刀刃没碰到柠檬）。"); sys.exit()
+j = min(int(np.searchsorted(z["steps_t"], gt)), len(z["steps_t"]) - 1); T = forward_kinematics(z["steps_q"][j])
+c = (T[:3, 3] + T[:3, :3] @ np.array([0.0, 0.0, 0.2])) * 1e3; dist = math.hypot(c[0] - 593, c[1] - 303)
+print(f"刀刃碰到柠檬的位置：x {c[0]:.0f} y {c[1]:.0f} z {c[2]:.0f} mm，离训练高度那几次的位置 {dist:.0f} mm")
+if dist > 20:
+    print("!! 超过 20 mm：台钳或柠檬的水平位置和之前不一样。对照 placement_ref.png 摆回去，这一轮（3 次）要重做。")
+PY
 read -r -p "是不是因为刀切得太深（或刀柄碰到台钳）才手动停的？[y/n]: " dp; case $dp in y|Y) deep="STOP_DEEP " ;; *) deep="" ;; esac
 read -r -p "削下果皮了吗？[y/n]: " pe; case $pe in y|Y) peeled=1 ;; *) peeled=0 ;; esac
 read -r -p "削下的果皮大概多长（cm，回车 = 0）: " len; len=${len:-0}
