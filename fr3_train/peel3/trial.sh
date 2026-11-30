@@ -59,12 +59,20 @@ rc=0; fr3-pi05-run --checkpoint peel_force --policy-port "$p" --prompt 'peel the
 trap - INT
 end=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get('end_reason',''))" "$base.json" 2>/dev/null || echo "无日志(rc=$rc)")
 echo "结束原因：$end"
+# Gel at rest after the trial (last logged sample, tool in the air): above 2 px the peeler has turned in the grip
+# (training replays end at 0.76 px median, 1.44 px p90, 3.3 px max).
+rest=$(python3 -c "import json,sys,math; v=[e['values'] for e in json.load(open(sys.argv[1]))['events'] if e['event']=='tactile']; print(f'{math.hypot(v[-1][0],v[-1][1]):.1f}' if v else 'nan')" "$base.json" 2>/dev/null || echo nan)
+regrip=$(python3 -c "import sys; print(1 if float(sys.argv[1]) > 2.0 else 0)" "$rest" 2>/dev/null || echo 1)
+if [ "$regrip" = 1 ]; then
+  echo "!! 结束时凝胶静止偏移 $rest px（训练时 90 % 在 1.4 px 以内）：削皮器在夹爪里转动了。"
+  echo "!! 下一次之前重新夹削皮器（B 打开、A 合上，凝胶会在新夹持上归零），对照 fr3_train/peel3/placement_ref.png 最右列。"
+fi
 read -r -p "削下果皮了吗？[y/n]: " pe; case $pe in y|Y) peeled=1 ;; *) peeled=0 ;; esac
 read -r -p "削下的果皮大概多长（cm，回车 = 0）: " len; len=${len:-0}
 read -r -p "备注（扎深、空中削、卡住等；回车跳过）: " note
 csv=$T/results.csv
 [ -f "$csv" ] || echo "trial,model,cond,spacer_mm,lemon,peeled,peel_len_cm,end,note" > "$csv"
-echo "$n,$m,$c,$spacer,$lemon,$peeled,$len,\"$end\",\"${note//\"/\'} $redo\"" >> "$csv"
+echo "$n,$m,$c,$spacer,$lemon,$peeled,$len,\"$end\",\"${note//\"/\'} gel_rest=${rest}px $redo\"" >> "$csv"
 echo "已记入 $csv。"
 nx=$((n + 1))
 if [ $nx -le 21 ] || { [ $n -ge 22 ] && [ $nx -le 36 ]; }; then
