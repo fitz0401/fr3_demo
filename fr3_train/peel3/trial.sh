@@ -51,7 +51,8 @@ if [ -n "$old" ]; then
   d=$T/logs/redo_$(date +%Y%m%d_%H%M%S); mkdir -p "$d"; mv "${old%.json}".* "$d"/; redo="重做（旧日志在 $d）"
   echo "第 $n 次已有日志，挪到 $d"
 fi
-read -r -p "准备好了按回车开始；结束时按手柄 Back 或 Ctrl-C。 " _
+echo "什么时候按 Back：等刀抬起、离开柠檬、手臂停下以后再按（收刀时刻要从日志里算）；卡住、扎得太深或有危险，随时按。"
+read -r -p "准备好了按回车开始。 " _
 trap ':' INT
 rc=0; fr3-pi05-run --checkpoint peel_force --policy-port "$p" --prompt 'peel the lemon' --execute --auto-stop \
   --trial-log "$base.json" || rc=$?
