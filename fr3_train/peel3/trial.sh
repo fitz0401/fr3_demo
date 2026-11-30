@@ -51,7 +51,7 @@ if [ -n "$old" ]; then
   d=$T/logs/redo_$(date +%Y%m%d_%H%M%S); mkdir -p "$d"; mv "${old%.json}".* "$d"/; redo="重做（旧日志在 $d）"
   echo "第 $n 次已有日志，挪到 $d"
 fi
-echo "什么时候按 Back：等刀抬起、离开柠檬、手臂停下以后再按（收刀时刻要从日志里算）；卡住、扎得太深或有危险，随时按。"
+echo "什么时候按 Back：等刀抬起、离开柠檬、手臂停下以后再按（收刀时刻要从日志里算）；切得太深、刀柄要碰台钳、卡住或有危险，随时按，别冒险。"
 read -r -p "准备好了按回车开始。 " _
 trap ':' INT
 rc=0; fr3-pi05-run --checkpoint peel_force --policy-port "$p" --prompt 'peel the lemon' --execute --auto-stop \
@@ -67,12 +67,13 @@ if [ "$regrip" = 1 ]; then
   echo "!! 结束时凝胶静止偏移 $rest px（训练时 90 % 在 1.4 px 以内）：削皮器在夹爪里转动了。"
   echo "!! 下一次之前重新夹削皮器（B 打开、A 合上，凝胶会在新夹持上归零），对照 fr3_train/peel3/placement_ref.png 最右列。"
 fi
+read -r -p "是不是因为刀切得太深（或刀柄碰到台钳）才手动停的？[y/n]: " dp; case $dp in y|Y) deep="STOP_DEEP " ;; *) deep="" ;; esac
 read -r -p "削下果皮了吗？[y/n]: " pe; case $pe in y|Y) peeled=1 ;; *) peeled=0 ;; esac
 read -r -p "削下的果皮大概多长（cm，回车 = 0）: " len; len=${len:-0}
 read -r -p "备注（扎深、空中削、卡住等；回车跳过）: " note
 csv=$T/results.csv
 [ -f "$csv" ] || echo "trial,model,cond,spacer_mm,lemon,peeled,peel_len_cm,end,note" > "$csv"
-echo "$n,$m,$c,$spacer,$lemon,$peeled,$len,\"$end\",\"${note//\"/\'} gel_rest=${rest}px $redo\"" >> "$csv"
+echo "$n,$m,$c,$spacer,$lemon,$peeled,$len,\"$end\",\"${deep}${note//\"/\'} gel_rest=${rest}px $redo\"" >> "$csv"
 echo "已记入 $csv。"
 nx=$((n + 1))
 if [ $nx -le 21 ] || { [ $n -ge 22 ] && [ $nx -le 36 ]; }; then
