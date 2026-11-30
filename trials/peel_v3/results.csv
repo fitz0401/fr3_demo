@@ -21,3 +21,8 @@ trial,model,cond,spacer_mm,lemon,peeled,peel_len_cm,end,note
 10,W,L20,15,2b,1,1.9,"operator_stop"," gel_rest=0.8px "
 11,B,L20,15,2b,0,0,"operator_stop","STOP_DEEP aim wrong, knife handle touches lemon gel_rest=0.1px "
 12,A,L20,15,2b,0,0,"operator_stop","peel air gel_rest=0.0px "
+13,A,L20,15,2b,0,0,"operator_stop","no contact, blade might need regrip before peel gel_rest=0.0px "
+12,A,L20,15,2b,0,0,"operator_stop","peel air gel_rest=0.1px 重做（旧日志在 trials/peel_v3/logs/redo_20261130_191658）"
+13,A,L20,15,2b,0,0,"operator_stop","peel air gel_rest=0.0px 重做（旧日志在 trials/peel_v3/logs/redo_20261130_191913）"
+14,B,L20,15,2b,0,0,"operator_stop","peel air, knife handle close to contact gel_rest=0.1px "
+15,W,L20,15,2b,0,0,"operator_stop","close but peel air gel_rest=0.0px "
