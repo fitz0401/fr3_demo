@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# peel-v3 robot PC (2026-11-30): run the next trial of the fixed order, or trial N again.
+#   fr3_train/peel3/trial.sh        next trial (first number without a log)
+#   fr3_train/peel3/trial.sh N      trial N (a repeat keeps the old log under logs/redo_<time>/)
+# Per trial: tells you what to set up, checks that the server on the port runs the expected model, runs the policy
+# (--execute --auto-stop --trial-log), then asks three questions and appends a row to trials/peel_v3/results.csv.
+set -euo pipefail
+FR3=$(cd "$(dirname "$0")/../.." && pwd); cd "$FR3"
+T=trials/peel_v3; mkdir -p "$T/logs"
+# Order (README): 1-6 L0 = A B | B A | A B ; 7-21 L20 = A B W | W B A | A B W | W B A | A B W ; 22-36 = top-up, as 7-21.
+ORDER=(- A B B A A B  A B W W B A A B W W B A A B W  A B W W B A A B W W B A A B W)
+declare -A PORT=([A]=8005 [B]=8006 [W]=8007)
+declare -A NAME=([A]=pi05_peel3_a_s0 [B]=pi05_peel3_b_s0 [W]=pi05_peel3_b_nowrist_s0)
+declare -A DESC=([A]="A 常规训练" [B]="B 丢弃训练" [W]="W = B 关腕部相机")
+log_of() { local f; for f in "$T"/logs/$(printf %02d "$1")_*.json; do [ -e "$f" ] && { echo "$f"; break; }; done; return 0; }
+
+if [ $# -ge 1 ]; then n=$1; else
+  n=1; while [ -n "$(log_of $n)" ]; do n=$((n + 1)); done
+  if [ $n -eq 22 ]; then echo "21 次已全部完成。只有 JUPITER 那边说要补次数时，才运行 fr3_train/peel3/trial.sh 22。"; exit 0; fi
+fi
+[ "$n" -ge 1 ] && [ "$n" -le 36 ] || { echo "序号必须在 1-36 之间" >&2; exit 2; }
+m=${ORDER[$n]}; if [ "$n" -le 6 ]; then c=L0; else c=L20; fi
+p=${ONE_PORT:-${PORT[$m]}}
+
+echo "================ 第 $n 次：${DESC[$m]}，条件 $c（$([ $c = L0 ] && echo 训练高度 || echo 垫高)） ================"
+lemon=$(cat "$T/lemon" 2>/dev/null || echo 1)
+case $n in
+  1)  echo "块 1（训练高度）：台钳下不加垫块。柠檬放在训练时用过的位置，换一个新柠檬。"; ask_lemon=new ;;
+  7)  echo "块 2（垫高）：台钳下加 15–20 mm 垫块，水平位置不动。换一个新柠檬。"
+      read -r -p "垫块实际厚度（mm）: " sp; echo "$sp" > "$T/spacer_mm"; ask_lemon=new ;;
+  22) echo "补测（垫高，同一个垫块）：换一个新柠檬。"; ask_lemon=new ;;
+  3|5|10|13|16|19|25|28|31|34) echo "新一轮：柠檬转面或换新。"; ask_lemon=round ;;
+  *) ask_lemon= ;;
+esac
+[ $# -ge 1 ] && [ -z "$ask_lemon" ] && ask_lemon=explicit
+if [ -n "$ask_lemon" ]; then
+  read -r -p "柠檬编号（新柠檬写新号，转面写 2b 这样；回车 = 沿用 $lemon）: " x; lemon=${x:-$lemon}; echo "$lemon" > "$T/lemon"
+fi
+if [ $c = L0 ]; then spacer=0; else spacer=$(cat "$T/spacer_mm" 2>/dev/null || echo "?"); fi
+
+echo "检查端口 $p 上的模型 ..."
+out=$(fr3-pi05-run --checkpoint peel_force --policy-port "$p" --prompt 'peel the lemon' --server-only 2>&1) \
+  || { echo "$out" | tail -5; echo "连不上端口 $p：先在 GPU 机上运行 fr3_train/peel3/serve.sh" >&2; exit 1; }
+echo "$out" | grep -q "model ${NAME[$m]} step" \
+  || { echo "$out" | grep "peel_force server" || true; echo "端口 $p 上不是 ${NAME[$m]}，这次不跑" >&2; exit 1; }
+echo "$out" | grep "peel_force server"
+
+base=$T/logs/$(printf %02d "$n")_${m}_${c}
+old=$(log_of "$n"); redo=""
+if [ -n "$old" ]; then
+  d=$T/logs/redo_$(date +%Y%m%d_%H%M%S); mkdir -p "$d"; mv "${old%.json}".* "$d"/; redo="重做（旧日志在 $d）"
+  echo "第 $n 次已有日志，挪到 $d"
+fi
+read -r -p "准备好了按回车开始；结束时按手柄 Back 或 Ctrl-C。 " _
+trap ':' INT
+rc=0; fr3-pi05-run --checkpoint peel_force --policy-port "$p" --prompt 'peel the lemon' --execute --auto-stop \
+  --trial-log "$base.json" || rc=$?
+trap - INT
+end=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get('end_reason',''))" "$base.json" 2>/dev/null || echo "无日志(rc=$rc)")
+echo "结束原因：$end"
+read -r -p "削下果皮了吗？[y/n]: " pe; case $pe in y|Y) peeled=1 ;; *) peeled=0 ;; esac
+read -r -p "削下的果皮大概多长（cm，回车 = 0）: " len; len=${len:-0}
+read -r -p "备注（扎深、空中削、卡住等；回车跳过）: " note
+csv=$T/results.csv
+[ -f "$csv" ] || echo "trial,model,cond,spacer_mm,lemon,peeled,peel_len_cm,end,note" > "$csv"
+echo "$n,$m,$c,$spacer,$lemon,$peeled,$len,\"$end\",\"${note//\"/\'} $redo\"" >> "$csv"
+echo "已记入 $csv。"
+nx=$((n + 1))
+if [ $nx -le 21 ] || { [ $n -ge 22 ] && [ $nx -le 36 ]; }; then
+  echo "下一次：第 $nx 次，${DESC[${ORDER[$nx]}]}，$([ $nx -le 6 ] && echo L0 || echo L20)。运行 fr3_train/peel3/trial.sh"
+else
+  echo "这一批全部完成。把结果推上去：git add trials/peel_v3 && git commit -m 'peel-v3 trials' && git push"
+fi
