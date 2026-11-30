@@ -1,0 +1,8 @@
+trial,model,cond,spacer_mm,lemon,peeled,peel_len_cm,end,note
+7,A,L20,15,2b,0,0,"operator_stop","peel air gel_rest=0.1px 重做（旧日志在 trials/peel_v3/logs/redo_20261130_193859）"
+7,A,L20,15,2b,0,0,"operator_stop","STOP_DEEP peel deep gel_rest=0.6px 重做（旧日志在 trials/peel_v3/logs/redo_20261130_194024）"
+8,B,L20,15,2b,0,0,"operator_stop","STOP_DEEP knife handle touches lemon gel_rest=1.9px 重做（旧日志在 trials/peel_v3/logs/redo_20261130_194152）"
+9,W,L20,15,2b,0,0,"operator_stop","STOP_DEEP peel deep gel_rest=1.9px 重做（旧日志在 trials/peel_v3/logs/redo_20261130_194342）"
+10,W,L20,15,2b,0,0,"operator_stop","STOP_DEEP peel deep gel_rest=0.2px 重做（旧日志在 trials/peel_v3/logs/redo_20261130_194528）"
+11,B,L20,15,2b,0,0,"safety","STOP_DEEP peel deep gel_rest=4.0px 重做（旧日志在 trials/peel_v3/logs/redo_20261130_194724）"
+12,A,L20,15,2b,0,0,"operator_stop","STOP_DEEP peel deep gel_rest=1.4px 重做（旧日志在 trials/peel_v3/logs/redo_20261130_194852）"
