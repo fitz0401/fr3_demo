@@ -1,0 +1,23 @@
+2026-11-30 15:15:30,423 INFO Successfully connected to bamboo control node at 172.16.0.20:5555
+2026-11-30 15:15:33,033 INFO Successfully connected to bamboo control node at 172.16.0.20:5555
+[INFO] [1796048133.663130421] [rviz2]: Stereo is NOT SUPPORTED
+[INFO] [1796048133.663239947] [rviz2]: OpenGl version: 4.6 (GLSL 4.6)
+[INFO] [1796048133.692171617] [rviz2]: Stereo is NOT SUPPORTED
+[INFO] [1796048133.833485032] [rviz2]: Stereo is NOT SUPPORTED
+[INFO] [1796048133.855312816] [rviz2]: Stereo is NOT SUPPORTED
+[INFO] [1796048133.869373664] [rviz2]: Stereo is NOT SUPPORTED
+[INFO] [1796048141.828214760] [rclcpp]: signal_handler(signum=15)
+peel_force: the clamped tool stays as it is (--no-gripper implied)
+Bamboo: q=[ 1.474e-01  4.979e-02  3.128e-01 -2.373e+00 -1.044e-03  2.441e+00
+  1.304e+00]; dq_norm=0.0020
+Zeroing the GelSight: keep the tool still and out of contact...
+GelSight marker summary feeds the policy (observation/tactile).
+Cameras ready: {'exterior_image_left': '047322071010', 'wrist_image': '309622300781', 'exterior_image_2_left': 'f1421698'}; modes={'exterior_image_left': '424x240@60', 'wrist_image': '424x240@60', 'exterior_image_2_left': '960x540@60'}; transforms={'exterior_image_left': 'none', 'wrist_image': 'rotate_180', 'exterior_image_2_left': 'rotate_180'}
+pi0.5 zmq server connected at 172.16.0.30:8005 (requested checkpoint: peel_force)
+Server metadata keys: absent_cameras, absent_segments, action_horizon, asset_id, bundle_model, bundle_step, camera_keys, checkpoint, config_name, gripper_input_pinned_to, gripper_observation_dim, gripper_observation_shape, image_observation_shape, joint_observation_dim, joint_observation_shape, loader, model, num_state_frames, proprio_history_offsets, raw_force_columns, raw_force_window_s, requires_raw_force, requires_tactile, state_history_lags, tactile_dims, tactile_names, tasks, transport, uses_exterior2, warmup_ms
+peel_force server: model pi05_peel3_a_s0 step 9999, gripper input pinned to 0.28630000352859497
+Raw force stream ready: 940 Hz, max gap 3.0 ms
+Collecting wine proprio history at 15.0 Hz for 5.0 s (76 samples)...
+Wine proprio history ready: joints=21, gripper=3, offsets=[0, 45, 75].
+Inference check: actions=(16, 8), latency=0.159s, preview EEF=[0.4563 0.2255 0.301 ]
+CHECK PASSED. Bamboo streaming was not started; the robot did not move.
