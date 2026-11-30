@@ -11,6 +11,37 @@ import numpy as np
 
 DEFAULT_ASSET_ID = "fitz0401/fr3_peel_mix"
 GRIPPER_DIMS = (7, 15, 23)  # gripper entries of the State and History segments
+# Prompt segment names in state order, as training's DroidInputsSegmented (observation/absent_segments uses these).
+SEGMENT_NAMES = ("state", "history", "force", "tactile")
+
+
+def bundle_absent_segments(checkpoint_dir: str) -> tuple[str, ...]:
+    """Round 3 (pi05_peel3_*, 2026-11-26): segments the bundle declares absent at run time (BUNDLE.json
+    `absent_segments`, e.g. ["force", "tactile"] for the no-touch condition of the dropout-trained arm). They are left
+    out of the prompt exactly as training's declared absence does; the robot keeps sending raw force and tactile.
+    Empty when the bundle names none (rounds 1 and 2: every segment present)."""
+    path = pathlib.Path(checkpoint_dir) / "BUNDLE.json"
+    names = json.loads(path.read_text()).get("absent_segments", []) if path.is_file() else []
+    unknown = [n for n in names if n not in SEGMENT_NAMES]
+    if unknown:
+        raise ValueError(f"{path}: unknown absent_segments {unknown}; known {list(SEGMENT_NAMES)}")
+    return tuple(n for n in SEGMENT_NAMES if n in names)
+
+
+# Client camera keys in slot order (serve_peel.CAMERA_SLOTS).
+CAMERA_KEYS = ("exterior_image_1_left", "wrist_image_left", "exterior_image_2_left")
+
+
+def bundle_absent_cameras(checkpoint_dir: str) -> tuple[str, ...]:
+    """Round 3 (2026-11-26): cameras the bundle declares absent at run time (BUNDLE.json `absent_cameras`, client
+    camera keys, e.g. ["wrist_image_left"]). Their picture is replaced by zeros and their image mask switched off,
+    exactly as training's GroupDropout / DroidInputs represent an absent camera; the robot keeps sending the frames."""
+    path = pathlib.Path(checkpoint_dir) / "BUNDLE.json"
+    names = json.loads(path.read_text()).get("absent_cameras", []) if path.is_file() else []
+    unknown = [n for n in names if n not in CAMERA_KEYS]
+    if unknown:
+        raise ValueError(f"{path}: unknown absent_cameras {unknown}; known {list(CAMERA_KEYS)}")
+    return tuple(n for n in CAMERA_KEYS if n in names)
 
 
 def bundle_asset_id(checkpoint_dir: str) -> str:

@@ -315,6 +315,9 @@ def load_policy(
                 "tactile_names": ["shift_x_px", "shift_y_px", "twist_rad", "spread"],
                 # The clamped peeler: the server feeds this training value whatever gripper reading arrives.
                 "gripper_input_pinned_to": float(policy.held_gripper),
+                # Round 3: segments the bundle declares absent (e.g. force + tactile for the no-touch condition).
+                "absent_segments": list(getattr(policy, "absent_segments", ())),
+                "absent_cameras": list(getattr(policy, "absent_cameras", ())),
             }
         return policy, {
             **extra,

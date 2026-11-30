@@ -1,4 +1,13 @@
-"""Stand-alone policy server for the peeling checkpoints (pi05_peel_*, 2026-11-06; pi05_peel2_*, 2026-11-13).
+"""Stand-alone policy server for the peeling checkpoints (pi05_peel_*, 2026-11-06; pi05_peel2_*, 2026-11-13;
+pi05_peel3_*, 2026-11-26).
+
+Round 3 (pi05_peel3_*, fitz0401/fr3_peel3_mix, trained on JUPITER on the set-3 replays): same inputs, network and
+contract; gripper constant in training (fed automatically). New: BUNDLE.json may list `absent_segments` (names from
+state / history / force / tactile); those segments are declared absent -- left out of the prompt, as training's
+GroupDropout does -- while the robot keeps sending everything. The no-touch bundle of the dropout arm uses
+["force", "tactile"]. BUNDLE.json may also list `absent_cameras` (client camera keys); such a camera's picture is
+replaced by zeros and its image mask switched off, as training's GroupDropout does (the no-wrist-camera bundle of the
+dropout arm uses ["wrist_image_left"]). Bundles without these keys declare nothing absent.
 
 Round 2 (pi05_peel2_*, fitz0401/fr3_peel2_mix, new peeler / GelSight mount): same inputs and network; the bundle
 ships its own norm stats (found automatically), its own force model (the new mount's payload fit) and the gripper
@@ -88,6 +97,9 @@ force_features = _load_sibling("force_features.py", "fr3_peel_force_features")
 peel_bundle = _load_sibling("peel_bundle.py", "fr3_peel_bundle")
 bundle_asset_id = peel_bundle.bundle_asset_id
 pinned_gripper = peel_bundle.pinned_gripper
+bundle_absent_segments = peel_bundle.bundle_absent_segments
+bundle_absent_cameras = peel_bundle.bundle_absent_cameras
+SEGMENT_NAMES = peel_bundle.SEGMENT_NAMES
 
 LOG = logging.getLogger("pi05_peel")
 
@@ -102,6 +114,7 @@ TACTILE_KEY = "observation/tactile"
 GRIPPER_DIMS = peel_bundle.GRIPPER_DIMS  # gripper entries of the State and History segments
 # Prompt segments in state order, as training's DroidInputsSegmented.segments() with SEGMENT_LABELS.
 SEGMENTS = (("State", 8), ("History", 8 * len(STATE_HISTORY_LAGS)), ("Force", FORCE_DIMS), ("Tactile", TACTILE_DIMS))
+assert tuple(label.lower() for label, _ in SEGMENTS) == SEGMENT_NAMES
 # Client camera key -> pi0.5 image slot, exactly as in training (use_second_exterior=True).
 CAMERA_SLOTS = {
     "exterior_image_1_left": "base_0_rgb",
@@ -118,12 +131,15 @@ MAX_JOINT_MISMATCH_RAD = 0.02
 @dataclasses.dataclass(frozen=True)
 class PeelInputs(_transforms.DataTransformFn):
     """The inference half of training's DroidInputsSegmented(num_state_frames=3, use_second_exterior=True,
-    force_dims=24, tactile_dims=4) with every segment present. `observation/force` (24) is computed by `PeelPolicy`
+    force_dims=24, tactile_dims=4); segments named in `absent` (BUNDLE.json absent_segments, round 3) are declared
+    absent, i.e. left out of the prompt, every other one is present. `observation/force` (24) is computed by `PeelPolicy`
     from the raw stream (training's ForceFromTable); `observation/gripper_position` is replaced by `held_gripper`
     (see the module docstring). Defined here, not imported, so this file runs against stock openpi + deploy.patch."""
 
     model_type: _model.ModelType
     held_gripper: float
+    absent: tuple[str, ...] = ()
+    absent_cameras: tuple[str, ...] = ()
     num_state_frames: int = NUM_STATE_FRAMES
 
     def __call__(self, data: dict) -> dict:
@@ -152,11 +168,14 @@ class PeelInputs(_transforms.DataTransformFn):
 
         names = tuple(CAMERA_SLOTS.values())
         images = [droid_policy._parse_image(data[f"observation/{key}"]) for key in CAMERA_SLOTS]
+        # Declared camera absence (round 3): zero picture, mask off -- training's representation of an absent camera.
+        images = [np.zeros_like(img) if key in self.absent_cameras else img for key, img in zip(CAMERA_SLOTS, images)]
+        masks = [np.False_ if key in self.absent_cameras else np.True_ for key in CAMERA_SLOTS]
         inputs = {
             "state": state,
-            "segment_present": np.ones(len(SEGMENTS), dtype=bool),
+            "segment_present": np.array([name not in self.absent for name in SEGMENT_NAMES], dtype=bool),
             "image": dict(zip(names, images, strict=True)),
-            "image_mask": dict(zip(names, [np.True_] * len(names), strict=True)),
+            "image_mask": dict(zip(names, masks, strict=True)),
         }
         if "prompt" in data:
             prompt = data["prompt"]
@@ -206,12 +225,14 @@ class TokenizeSegments(_transforms.DataTransformFn):
 @dataclasses.dataclass(frozen=True)
 class _PeelDataConfig(_config.DataConfigFactory):
     held_gripper: float = 0.0
+    absent: tuple[str, ...] = ()
+    absent_cameras: tuple[str, ...] = ()
 
     def create(self, assets_dirs, model_config: _model.BaseModelConfig) -> _config.DataConfig:
         return dataclasses.replace(
             self.create_base_config(assets_dirs, model_config),
             data_transforms=_transforms.Group(
-                inputs=[PeelInputs(model_config.model_type, self.held_gripper)],
+                inputs=[PeelInputs(model_config.model_type, self.held_gripper, self.absent, self.absent_cameras)],
                 outputs=[droid_policy.DroidOutputs()],
             ),
             model_transforms=_transforms.Group(
@@ -242,10 +263,13 @@ class PeelPolicy:
     """Turns the raw arm stream into the 24 force inputs, checks the tactile values, runs the policy, and echoes what
     the model saw."""
 
-    def __init__(self, policy, force_model, held_gripper: float):
+    def __init__(self, policy, force_model, held_gripper: float, absent_segments: tuple[str, ...] = (),
+                 absent_cameras: tuple[str, ...] = ()):
         self._policy = policy
         self._force_model = force_model
         self.held_gripper = float(held_gripper)
+        self.absent_segments = tuple(absent_segments)
+        self.absent_cameras = tuple(absent_cameras)
 
     @property
     def metadata(self):
@@ -305,13 +329,15 @@ def build_policy(checkpoint_dir: str, asset_id: str | None = None):
     if q01.shape[-1] != expected_dims:
         raise ValueError(f"norm stats have {q01.shape[-1]} state values, expected {expected_dims}")
     held_gripper = pinned_gripper(checkpoint_dir, q01, q99)
+    absent = bundle_absent_segments(checkpoint_dir)
+    absent_cameras = bundle_absent_cameras(checkpoint_dir)
     config = _config.TrainConfig(
         name="pi05_peel",
         exp_name="deploy",
         model=_model_config(),
         # repo_id only selects the norm stats under the checkpoint's assets/ directory.
         data=_PeelDataConfig(repo_id=asset_id, base_config=_config.DataConfig(prompt_from_task=True),
-                             held_gripper=held_gripper),
+                             held_gripper=held_gripper, absent=absent, absent_cameras=absent_cameras),
     )
     # create_trained_policy, except that only the actions are unnormalised: the 52 state values are normalised on
     # the way in, but the segmented prompt keeps just the 8-value State segment (padded to 32) in `state`, which
@@ -336,7 +362,9 @@ def build_policy(checkpoint_dir: str, asset_id: str | None = None):
         metadata=config.policy_metadata,
     )
     LOG.info(f"gripper input pinned to {held_gripper!r} ({asset_id})")
-    return PeelPolicy(policy, force_features.ForceModel.from_json(path), held_gripper)
+    LOG.info(f"segments declared absent: {', '.join(absent) if absent else 'none (every input present)'}")
+    LOG.info(f"cameras declared absent: {', '.join(absent_cameras) if absent_cameras else 'none (every camera present)'}")
+    return PeelPolicy(policy, force_features.ForceModel.from_json(path), held_gripper, absent, absent_cameras)
 
 
 # A still arm at the start pose holding the peeler (fr3_peel_mix replay episode 42, frame 20, raw-sample means).
@@ -404,6 +432,31 @@ def self_test(policy) -> None:
     if not np.array_equal(np.asarray(base), np.asarray(other)):
         raise RuntimeError("the gripper reading changed the actions: it must be pinned")
     LOG.info("gripper reading ignored (pinned): actions identical for 0.0 and 0.5")
+    # Declared absence (round 3): an absent segment's values must not reach the model; a present one must.
+    probes = {
+        "tactile": lambda o: o.update({TACTILE_KEY: np.array([3.0, -2.0, 0.1, 0.05])}),
+        "force": lambda o: o.update({RAW_FORCE_KEY: example_raw_force(tau=HOME_TAU + 3.0)}),
+    }
+    for name, mutate in probes.items():
+        changed = example_observation()
+        mutate(changed)
+        diff = float(np.max(np.abs(np.asarray(policy.infer(changed, noise=noise)["actions"]) - np.asarray(base))))
+        if name in policy.absent_segments:
+            if diff != 0.0:
+                raise RuntimeError(f"{name} is declared absent but changing it moved the actions by {diff:.3g}")
+            LOG.info(f"{name} declared absent: actions identical when its reading changes")
+        else:
+            LOG.info(f"{name} present: changing its reading moves the actions by up to {diff:.3g}")
+    for key in CAMERA_SLOTS:
+        changed = example_observation()
+        changed[f"observation/{key}"] = np.random.default_rng(7).integers(0, 256, (180, 320, 3), dtype=np.uint8)
+        diff = float(np.max(np.abs(np.asarray(policy.infer(changed, noise=noise)["actions"]) - np.asarray(base))))
+        if key in policy.absent_cameras:
+            if diff != 0.0:
+                raise RuntimeError(f"{key} is declared absent but changing its picture moved the actions by {diff:.3g}")
+            LOG.info(f"{key} declared absent: actions identical when its picture changes")
+        else:
+            LOG.info(f"{key} present: changing its picture moves the actions by up to {diff:.3g}")
     LOG.info("self-test OK")
 
 
@@ -414,6 +467,16 @@ def check_golden(policy, path: str, tolerance: float) -> float:
     rounding leaves ~1e-3. A difference near the size of the actions themselves means the deployment does not
     reproduce training (openpi revision, patch, norm stats, slots, prompt segments, force model)."""
     golden = np.load(path, allow_pickle=False)
+    expected_absent = tuple(str(n) for n in golden["meta/absent_segments"]) if "meta/absent_segments" in golden.files else ()
+    if expected_absent != tuple(getattr(policy, "absent_segments", ())):
+        LOG.info(f"golden check FAIL: golden made with absent segments {expected_absent or 'none'}, this bundle "
+                 f"declares {getattr(policy, 'absent_segments', ()) or 'none'}")
+        raise SystemExit(1)
+    expected_cams = tuple(str(n) for n in golden["meta/absent_cameras"]) if "meta/absent_cameras" in golden.files else ()
+    if expected_cams != tuple(getattr(policy, "absent_cameras", ())):
+        LOG.info(f"golden check FAIL: golden made with absent cameras {expected_cams or 'none'}, this bundle "
+                 f"declares {getattr(policy, 'absent_cameras', ()) or 'none'}")
+        raise SystemExit(1)
     worst, worst_force = 0.0, 0.0
     for k in range(len(golden["meta/frames"])):
         prefix = f"f{k}/"
