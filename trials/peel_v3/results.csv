@@ -39,3 +39,8 @@ trial,model,cond,spacer_mm,lemon,peeled,peel_len_cm,end,note
 19,A,L20,15,6c,0,0,"operator_stop","did not even touch lemon gel_rest=0.0px 重做（旧日志在 trials/peel_v3/logs/redo_20261201_150138）"
 20,B,L20,15,6c,0,0,"operator_stop","peel shallow, barely touch gel_rest=0.3px 重做（旧日志在 trials/peel_v3/logs/redo_20261201_150327）"
 21,W,L20,15,6c,0,0,"operator_stop","peel shallow, barely touch gel_rest=0.3px 重做（旧日志在 trials/peel_v3/logs/redo_20261201_150536）"
+7,A,L20,15,6c,0,0,"operator_stop","test gel_rest=0.3px 重做（旧日志在 trials/peel_v3/logs/redo_20261201_183351）"
+7,A,L20,15,6c,1,2,"operator_stop"," gel_rest=2.1px 重做（旧日志在 trials/peel_v3/logs/redo_20261201_183614）"
+8,B,L20,15,6c,0,0,"safety","STOP_DEEP cut deep, gel unsafe gel_rest=11.7px 重做（旧日志在 trials/peel_v3/logs/redo_20261201_183907）"
+9,W,L20,15,6c,0,0,"error","error gel_rest=0.0px 重做（旧日志在 trials/peel_v3/logs/redo_20261201_184335）"
+9,W,L20,15,6c,0,0,"operator_stop","STOP_DEEP aim wrong, side poke gel_rest=0.8px 重做（旧日志在 trials/peel_v3/logs/redo_20261201_184546）"

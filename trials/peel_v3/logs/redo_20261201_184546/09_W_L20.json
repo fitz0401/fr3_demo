@@ -1,0 +1,153 @@
+{
+ "checkpoint_profile": "peel_force",
+ "server_model": "pi05_peel3_b_nowrist_s0",
+ "bundle_step": 9999,
+ "prompt": "peel the lemon",
+ "execute": true,
+ "max_joint_speed": 0.35,
+ "auto_stop": {
+  "release_s": 2.0,
+  "stall_s": 30.0,
+  "max_duration_s": 240.0
+ },
+ "start_time": 1796147030.6904514,
+ "end_time": 1796147042.9613693,
+ "duration_s": 12.271,
+ "steps": 93,
+ "end_reason": "error",
+ "error": "OpenPiProtocolError: Traceback (most recent call last):\n  File \"/home/yurui/fr3_demo/fr3_pi05/remote/serve_pi05_zmq.py\", line 429, in serve\n    response = handle_request(policy, metadata, unpackb(payload))\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/yurui/fr3_demo/fr3_pi05/remote/serve_pi05_zmq.py\", line 144, in handle_request\n    result = policy.infer(observation)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/yurui/fr3_demo/fr3_train/serve_peel.py\", line 313, in infer\n    prepared, info = self.prepare(obs)\n                     ^^^^^^^^^^^^^^^^^\n  File \"/home/yurui/fr3_demo/fr3_train/serve_peel.py\", line 290, in prepare\n    feats = force_features.window_features(self._force_model, raw, t_obs)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/yurui/fr3_demo/fr3_train/force_features.py\", line 178, in window_features\n    raise ValueError(f\"only {fraction:.0%} of the {NATIVE_BINS} force bins hold a raw sample\")\nValueError: only 69% of the 16 force bins hold a raw sample\n",
+ "pour": {
+  "started": false,
+  "first_step": null,
+  "steps": 0,
+  "max_tilt_deg": 8.88
+ },
+ "fault_active_steps": 0,
+ "gripper_min": 0.0,
+ "gripper_closed_empty": true,
+ "inference_ms_median": 145.6,
+ "inferences": 5,
+ "arrays": "09_W_L20.npz",
+ "events": [
+  {
+   "t": 5.927,
+   "event": "force",
+   "wrench_mean": [
+    0.723,
+    -1.099,
+    -1.08,
+    -0.127,
+    -0.126,
+    0.004
+   ],
+   "valid_fraction": 1.0,
+   "staleness_ms": 1.0
+  },
+  {
+   "t": 5.927,
+   "event": "tactile",
+   "values": [
+    0.0022,
+    -0.0028,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "t": 7.213,
+   "event": "force",
+   "wrench_mean": [
+    -0.986,
+    -2.004,
+    0.15,
+    0.041,
+    0.018,
+    0.169
+   ],
+   "valid_fraction": 1.0,
+   "staleness_ms": 0.0
+  },
+  {
+   "t": 7.213,
+   "event": "tactile",
+   "values": [
+    0.0031,
+    -0.0079,
+    0.0,
+    0.0001
+   ]
+  },
+  {
+   "t": 8.459,
+   "event": "force",
+   "wrench_mean": [
+    -1.963,
+    -2.16,
+    -1.824,
+    -0.19,
+    -0.194,
+    0.054
+   ],
+   "valid_fraction": 1.0,
+   "staleness_ms": 0.0
+  },
+  {
+   "t": 8.459,
+   "event": "tactile",
+   "values": [
+    0.0038,
+    -0.0077,
+    0.0,
+    0.0001
+   ]
+  },
+  {
+   "t": 9.746,
+   "event": "force",
+   "wrench_mean": [
+    -3.207,
+    -2.502,
+    -1.287,
+    -0.62,
+    -0.49,
+    -0.086
+   ],
+   "valid_fraction": 1.0,
+   "staleness_ms": 0.0
+  },
+  {
+   "t": 9.746,
+   "event": "tactile",
+   "values": [
+    0.0037,
+    -0.0136,
+    0.0,
+    0.0001
+   ]
+  },
+  {
+   "t": 10.993,
+   "event": "force",
+   "wrench_mean": [
+    -2.884,
+    -1.656,
+    0.782,
+    -0.708,
+    -0.489,
+    -0.102
+   ],
+   "valid_fraction": 1.0,
+   "staleness_ms": 1.0
+  },
+  {
+   "t": 10.993,
+   "event": "tactile",
+   "values": [
+    0.0049,
+    -0.0171,
+    0.0,
+    0.0001
+   ]
+  }
+ ]
+}
