@@ -1,0 +1,26 @@
+{
+ "front": {
+  "mode": "1920x1080@8",
+  "frames": 160,
+  "fps": 8.0,
+  "largest_gap_ms": 126.6,
+  "gaps_over_2_periods": 0,
+  "passed": true
+ },
+ "top": {
+  "mode": "960x540@30",
+  "frames": 610,
+  "fps": 30.5,
+  "largest_gap_ms": 33.7,
+  "gaps_over_2_periods": 0,
+  "passed": true
+ },
+ "wrist": {
+  "mode": "424x240@60",
+  "frames": 1184,
+  "fps": 59.2,
+  "largest_gap_ms": 17.7,
+  "gaps_over_2_periods": 0,
+  "passed": true
+ }
+}
