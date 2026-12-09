@@ -1,6 +1,6 @@
 """WAM real robot: live check for placing the six table patterns (T0-T5, ids 100-105) before they are glued down.
 Runs on the robot PC inside fr3_demo (its venv: pyrealsense2, opencv-python-headless >= 4.7, numpy; ROS 2 humble sourced for RViz).
-It opens the front camera at 1920x1080@30 and the top camera (L515) at 960x540@30, the resolutions detection will use, finds every
+It opens the front camera at 1920x1080@8 (its only rate at this size) and the top camera (L515) at 960x540@30, the resolutions detection will use, finds every
 ArUco 5x5 pattern about three times a second and shows both views in the usual RViz camera layout (front -> exterior panel, top ->
 exterior 2 panel; the wrist panel stays empty):
   green  = table pattern found, with its number and its short side in pixels (below 21 px = 3 px per cell, detection becomes unreliable)
@@ -24,7 +24,7 @@ except ModuleNotFoundError:          # Python 3.10
 ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
 ap.add_argument("--config", default=os.environ.get("FR3_DEMO_CONFIG", "config.toml"))
 ap.add_argument("--out", default="wam_day1")
-ap.add_argument("--front", default="1920x1080@30")
+ap.add_argument("--front", default="1920x1080@8")
 ap.add_argument("--top", default="960x540@30")
 ap.add_argument("--no-rviz", action="store_true", help="do not publish to RViz; write front.jpg / top.jpg instead")
 a = ap.parse_args()

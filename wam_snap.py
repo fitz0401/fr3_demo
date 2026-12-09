@@ -3,7 +3,7 @@
 Runs next to fr3_demo (same venv: pyrealsense2, Pillow, numpy, bamboo). It never commands the arm and never edits config.toml;
 it only reads the camera serials, the Bamboo address, the gripper force and the gamepad device from it. Close fr3-camera-rviz / fr3-collect first: a RealSense device has one owner.
 
-  python wam_snap.py check [--seconds 20] [--wrist]      open the front camera at 1920x1080@30 and the top L515 at 960x540@30
+  python wam_snap.py check [--seconds 20] [--wrist]      open the front camera at 1920x1080@8 (its only rate at this size) and the top L515 at 960x540@30
                                                          (and the wrist camera at its usual 424x240@60 with --wrist) for N seconds;
                                                          report delivered frame rates and gaps, save one PNG per camera and the
                                                          factory intrinsics -> wam_day1/check_<time>/
@@ -15,7 +15,7 @@ it only reads the camera serials, the Bamboo address, the gripper force and the 
                                                          (fr3-teleop must NOT run: its stream keeps the arm stiff).
 Options: --config PATH (default: config.toml of fr3_demo, or $FR3_DEMO_CONFIG), --out DIR (default wam_day1), --exposure-us N
 (manual exposure; default: leave auto exposure on, only stop it from lowering the frame rate, as fr3_demo does),
---front WxH@F / --top WxH@F (another colour mode, e.g. --front 1280x720@30, if a camera refuses the default one).
+--front WxH@F / --top WxH@F (another colour mode, e.g. --front 1280x720@15, if a camera refuses the default one).
 Before opening anything it prints every RGB mode each camera offers (also saved in modes.json).
 Written 2026-12-07 on the cluster; NOT yet run on the robot hardware."""
 import argparse, json, os, sys, threading, time
@@ -36,7 +36,7 @@ ap.add_argument("--seconds", type=float, default=20.0)
 ap.add_argument("--wrist", action="store_true", help="also open the wrist camera (tests USB bandwidth with all three)")
 ap.add_argument("--robot", action="store_true", help="snap: also read joint angles and gripper width from Bamboo; gamepad A / B (or a / b + Enter) close / open the gripper")
 ap.add_argument("--exposure-us", type=float, default=0.0)
-ap.add_argument("--front", default="1920x1080@30", help="front camera colour mode WxH@FPS")
+ap.add_argument("--front", default="1920x1080@8", help="front camera colour mode WxH@FPS (the D435I offers 1920x1080 only at 8 fps)")
 ap.add_argument("--top", default="960x540@30", help="top camera colour mode WxH@FPS")
 a = ap.parse_args()
 
@@ -150,7 +150,7 @@ try:
             from bamboo import BambooFrankaClient
             g = cfg.get("gripper", {}); robot = BambooFrankaClient(server_ip=cfg["robot"]["server_ip"], control_port=cfg["robot"]["control_port"], gripper_port=g.get("port", 5559),
                                                                   gripper_type=g.get("type", "robotiq"), enable_gripper=bool(g.get("enabled", True)))
-        n = 0; rlock = threading.Lock(); pad = None                      # rlock: the Bamboo client's sockets are shared by the gamepad thread
+        n = 0; last_q = None; moved = ""; rlock = threading.Lock(); pad = None                      # rlock: the Bamboo client's sockets are shared by the gamepad thread
 
         def grip(close):
             """close (gamepad A, as fr3-teleop: speed 0.05, force [gripper] close_force) or open (B: speed 0.05, force 0.1) the gripper, blocking"""
@@ -186,14 +186,25 @@ try:
                 else: grip(cmd == "a")
                 continue
             rec = {"index": n, "time": datetime.now().isoformat(timespec="milliseconds")}
-            if robot is not None:
-                with rlock:
-                    st = robot.get_joint_states(); rec["qpos"] = [float(x) for x in st["qpos"]]; rec["controller_time"] = float(st.get("time_sec", 0.0))
-                    gs = robot.get_gripper_state()
+            if robot is not None:                                        # only a snapshot with fresh, still joint angles is saved, so the numbering stays 000-017
+                try:                                                     # three reads 0.15 s apart: the first only flushes an old state, the last two must be fresh and equal
+                    with rlock:
+                        robot.get_joint_states(); time.sleep(0.15); s1 = robot.get_joint_states(); time.sleep(0.15); s2 = robot.get_joint_states(); gs = robot.get_gripper_state()
+                except Exception as e:
+                    print(f"  NOT saved: could not read the joint angles ({e}). Desk in Execution with FCI on? If it repeats, restart Bamboo, then press Enter again."); continue
+                q1, q2 = np.array(s1["qpos"], float), np.array(s2["qpos"], float); t1, t2 = float(s1.get("time_sec", 0.0)), float(s2.get("time_sec", 0.0))
+                if t2 <= t1:
+                    print(f"  NOT saved: the robot clock did not advance in 0.15 s ({t1:.3f} -> {t2:.3f} s), so Bamboo returns an old state, not the arm's. Restart Bamboo (Desk in Execution, FCI on)."); continue
+                if np.abs(q2 - q1).max() > 0.002:
+                    print(f"  NOT saved: the joint angles changed by {np.degrees(np.abs(q2 - q1).max()):.2f} deg within 0.15 s (arm still moving, or an old state was just replaced). Press Enter again when the arm is still."); continue
+                if last_q is not None and np.abs(q2 - last_q).max() < 0.01:
+                    print(f"  NOT saved: the joint angles equal the previous snapshot's (largest change {np.degrees(np.abs(q2 - last_q).max()):.2f} deg): the arm has not moved, or the angles are old. Check Desk is in Execution, then press Enter again."); continue
+                moved = "" if last_q is None else f"  (largest joint change since the previous snapshot {np.degrees(np.abs(q2 - last_q).max()):.1f} deg)"
+                last_q = q2; rec["qpos"] = q2.tolist(); rec["controller_time"] = t2
                 if gs.get("success", False): rec["gripper_width_m"] = float(gs["state"]["width"])
             for k, c in cams.items(): Image.fromarray(c.frame()).save(os.path.join(out, f"{n:03d}_{k}.png"))
             json.dump(rec, open(os.path.join(out, f"{n:03d}.json"), "w"), indent=1)
-            print(f"  saved {n:03d}" + (f"  qpos {np.round(rec['qpos'], 3).tolist()}" if "qpos" in rec else "")); n += 1
+            print(f"  saved {n:03d}" + (f"  qpos {np.round(rec['qpos'], 3).tolist()}{moved}" if "qpos" in rec else "")); n += 1
         if pad is not None: p, pad = pad, None; p.close()
         if robot is not None and hasattr(robot, "close"): robot.close()
         print(f"{n} snapshots in {out}")
