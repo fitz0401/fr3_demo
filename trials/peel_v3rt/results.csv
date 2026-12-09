@@ -14,3 +14,6 @@ trial,model,cond,spacer_mm,lemon,peeled,peel_len_cm,end,note
 13,A,L20,15,2b,0,0,"operator_stop","AIR_STROKE aim poor gel_rest=0.0px "
 14,P,L20,15,2b,0,0,"operator_stop","did not even move, what happened? gel_rest=0.0px "
 15,Q,L20,15,2b,0,0,"operator_stop","didn't even move, what happened? gel_rest=0.0px "
+14,P,L20,15,2b,0,0,"operator_stop","AIR_STROKE aim poor gel_rest=0.0px 重做（旧日志在 trials/peel_v3rt/logs/redo_20261209_122741）"
+15,Q,L20,15,2b,0,0,"operator_stop","AIR_STROKE aim poor gel_rest=0.0px 重做（旧日志在 trials/peel_v3rt/logs/redo_20261209_122958）"
+2,P,L20,15,2b,0,0,"operator_stop","aim poor, knife handle touches lemon gel_rest=0.3px 重做（旧日志在 trials/peel_v3rt/logs/redo_20261209_123152）"
