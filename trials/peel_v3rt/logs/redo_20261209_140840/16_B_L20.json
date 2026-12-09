@@ -1,0 +1,417 @@
+{
+ "checkpoint_profile": "peel_force",
+ "server_model": "pi05_peel3_b_s0",
+ "bundle_step": 9999,
+ "prompt": "peel the lemon",
+ "execute": true,
+ "max_joint_speed": 0.35,
+ "auto_stop": {
+  "release_s": 2.0,
+  "stall_s": 30.0,
+  "max_duration_s": 240.0
+ },
+ "start_time": 1796821610.5449393,
+ "end_time": 1796821636.1301842,
+ "duration_s": 25.585,
+ "steps": 293,
+ "end_reason": "safety",
+ "error": "Gel guard: the gel reached level 1.00 (shift 8.2 px, twist 4.3 deg, pressed 2.0%)",
+ "pour": {
+  "started": false,
+  "first_step": null,
+  "steps": 0,
+  "max_tilt_deg": 11.94
+ },
+ "fault_active_steps": 0,
+ "gripper_min": 0.0,
+ "gripper_closed_empty": true,
+ "inference_ms_median": 144.1,
+ "inferences": 16,
+ "arrays": "16_B_L20.npz",
+ "events": [
+  {
+   "t": 5.928,
+   "event": "force",
+   "wrench_mean": [
+    -0.24,
+    -0.62,
+    -2.708,
+    -0.223,
+    -0.438,
+    -0.011
+   ],
+   "valid_fraction": 1.0,
+   "staleness_ms": 1.0
+  },
+  {
+   "t": 5.928,
+   "event": "tactile",
+   "values": [
+    0.0043,
+    -0.0069,
+    -0.0,
+    0.0001
+   ]
+  },
+  {
+   "t": 7.206,
+   "event": "force",
+   "wrench_mean": [
+    -1.9,
+    -1.593,
+    -1.898,
+    -0.163,
+    -0.21,
+    -0.019
+   ],
+   "valid_fraction": 1.0,
+   "staleness_ms": 0.0
+  },
+  {
+   "t": 7.206,
+   "event": "tactile",
+   "values": [
+    0.005,
+    -0.009,
+    -0.0,
+    0.0001
+   ]
+  },
+  {
+   "t": 8.473,
+   "event": "force",
+   "wrench_mean": [
+    -2.259,
+    -0.642,
+    -1.526,
+    -0.66,
+    -0.336,
+    -0.073
+   ],
+   "valid_fraction": 0.9375,
+   "staleness_ms": 1.0
+  },
+  {
+   "t": 8.473,
+   "event": "tactile",
+   "values": [
+    0.005,
+    -0.0135,
+    -0.0,
+    0.0001
+   ]
+  },
+  {
+   "t": 9.74,
+   "event": "force",
+   "wrench_mean": [
+    -3.425,
+    -2.701,
+    -0.05,
+    -1.377,
+    -0.713,
+    -0.258
+   ],
+   "valid_fraction": 1.0,
+   "staleness_ms": 0.0
+  },
+  {
+   "t": 9.74,
+   "event": "tactile",
+   "values": [
+    0.0049,
+    -0.0185,
+    0.0,
+    0.0002
+   ]
+  },
+  {
+   "t": 11.007,
+   "event": "force",
+   "wrench_mean": [
+    -2.908,
+    -1.426,
+    -0.703,
+    0.227,
+    -0.199,
+    0.085
+   ],
+   "valid_fraction": 1.0,
+   "staleness_ms": 1.0
+  },
+  {
+   "t": 11.007,
+   "event": "tactile",
+   "values": [
+    0.007,
+    -0.0208,
+    0.0,
+    0.0002
+   ]
+  },
+  {
+   "t": 12.273,
+   "event": "force",
+   "wrench_mean": [
+    -3.455,
+    -3.081,
+    2.697,
+    0.215,
+    0.376,
+    0.313
+   ],
+   "valid_fraction": 0.9375,
+   "staleness_ms": 1.0
+  },
+  {
+   "t": 12.273,
+   "event": "tactile",
+   "values": [
+    0.0083,
+    -0.0222,
+    0.0,
+    0.0002
+   ]
+  },
+  {
+   "t": 13.52,
+   "event": "force",
+   "wrench_mean": [
+    -6.661,
+    -5.35,
+    8.264,
+    0.035,
+    0.781,
+    0.321
+   ],
+   "valid_fraction": 1.0,
+   "staleness_ms": 0.0
+  },
+  {
+   "t": 13.52,
+   "event": "tactile",
+   "values": [
+    -1.6607,
+    0.1095,
+    0.013,
+    0.0007
+   ]
+  },
+  {
+   "t": 14.806,
+   "event": "force",
+   "wrench_mean": [
+    -6.701,
+    -8.207,
+    7.298,
+    -0.32,
+    -0.136,
+    0.093
+   ],
+   "valid_fraction": 0.9375,
+   "staleness_ms": 1.0
+  },
+  {
+   "t": 14.806,
+   "event": "tactile",
+   "values": [
+    -2.4146,
+    0.3593,
+    0.0192,
+    0.0006
+   ]
+  },
+  {
+   "t": 16.063,
+   "event": "force",
+   "wrench_mean": [
+    -8.616,
+    -5.555,
+    8.053,
+    0.038,
+    0.042,
+    -0.011
+   ],
+   "valid_fraction": 1.0,
+   "staleness_ms": 1.0
+  },
+  {
+   "t": 16.063,
+   "event": "tactile",
+   "values": [
+    -2.9028,
+    0.6033,
+    0.0237,
+    0.0009
+   ]
+  },
+  {
+   "t": 17.34,
+   "event": "force",
+   "wrench_mean": [
+    -4.946,
+    -5.815,
+    4.69,
+    0.211,
+    -0.01,
+    0.312
+   ],
+   "valid_fraction": 0.9375,
+   "staleness_ms": 0.0
+  },
+  {
+   "t": 17.34,
+   "event": "tactile",
+   "values": [
+    -1.8841,
+    0.3454,
+    0.0154,
+    0.0008
+   ]
+  },
+  {
+   "t": 18.606,
+   "event": "force",
+   "wrench_mean": [
+    -10.87,
+    -5.683,
+    7.226,
+    0.01,
+    0.152,
+    0.07
+   ],
+   "valid_fraction": 0.9375,
+   "staleness_ms": 0.0
+  },
+  {
+   "t": 18.606,
+   "event": "tactile",
+   "values": [
+    -3.4158,
+    1.3625,
+    0.0306,
+    0.0007
+   ]
+  },
+  {
+   "t": 19.873,
+   "event": "force",
+   "wrench_mean": [
+    -8.993,
+    -10.335,
+    6.314,
+    -0.51,
+    -0.457,
+    0.119
+   ],
+   "valid_fraction": 1.0,
+   "staleness_ms": 0.0
+  },
+  {
+   "t": 19.873,
+   "event": "tactile",
+   "values": [
+    -3.4911,
+    1.9387,
+    0.0348,
+    0.0006
+   ]
+  },
+  {
+   "t": 21.14,
+   "event": "force",
+   "wrench_mean": [
+    -9.43,
+    -8.531,
+    7.688,
+    0.035,
+    -0.028,
+    0.267
+   ],
+   "valid_fraction": 1.0,
+   "staleness_ms": 0.0
+  },
+  {
+   "t": 21.14,
+   "event": "tactile",
+   "values": [
+    -4.592,
+    3.3955,
+    0.0499,
+    0.0023
+   ]
+  },
+  {
+   "t": 22.406,
+   "event": "force",
+   "wrench_mean": [
+    -3.81,
+    -10.357,
+    5.53,
+    -1.248,
+    -0.842,
+    0.019
+   ],
+   "valid_fraction": 1.0,
+   "staleness_ms": 0.0
+  },
+  {
+   "t": 22.406,
+   "event": "tactile",
+   "values": [
+    -3.844,
+    3.4033,
+    0.0474,
+    0.0057
+   ]
+  },
+  {
+   "t": 23.673,
+   "event": "force",
+   "wrench_mean": [
+    -4.174,
+    -11.985,
+    6.226,
+    -1.021,
+    -0.734,
+    0.141
+   ],
+   "valid_fraction": 1.0,
+   "staleness_ms": 0.0
+  },
+  {
+   "t": 23.673,
+   "event": "tactile",
+   "values": [
+    -4.206,
+    4.5603,
+    0.0556,
+    0.0112
+   ]
+  },
+  {
+   "t": 24.94,
+   "event": "force",
+   "wrench_mean": [
+    -4.398,
+    -9.955,
+    7.417,
+    -0.575,
+    -0.463,
+    -0.01
+   ],
+   "valid_fraction": 1.0,
+   "staleness_ms": 0.0
+  },
+  {
+   "t": 24.94,
+   "event": "tactile",
+   "values": [
+    -4.4968,
+    6.0171,
+    0.0688,
+    0.0177
+   ]
+  }
+ ]
+}
