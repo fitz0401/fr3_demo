@@ -1,15 +1,18 @@
 """WAM real-robot platform, day 1: camera check, still photos and calibration snapshots on the FR3 workstation.
 
-Runs next to fr3_demo (same venv: pyrealsense2, Pillow, numpy, bamboo). It never commands the robot and never edits config.toml;
-it only reads the camera serials and the Bamboo address from it. Close fr3-camera-rviz / fr3-collect first: a RealSense device has one owner.
+Runs next to fr3_demo (same venv: pyrealsense2, Pillow, numpy, bamboo). It never commands the arm and never edits config.toml;
+it only reads the camera serials, the Bamboo address, the gripper force and the gamepad device from it. Close fr3-camera-rviz / fr3-collect first: a RealSense device has one owner.
 
   python wam_snap.py check [--seconds 20] [--wrist]      open the front camera at 1920x1080@30 and the top L515 at 960x540@30
                                                          (and the wrist camera at its usual 424x240@60 with --wrist) for N seconds;
                                                          report delivered frame rates and gaps, save one PNG per camera and the
                                                          factory intrinsics -> wam_day1/check_<time>/
   python wam_snap.py snap [--robot]                      keep the cameras open; every Enter saves one full-resolution PNG per camera
-                                                         (and with --robot the joint angles and gripper width, read only) ->
+                                                         (and with --robot the joint angles and gripper width) ->
                                                          wam_day1/snap_<time>/NNN_*.png, NNN.json ; type q + Enter to stop
+                                                         With --robot the gripper also obeys gamepad A / B (close / open, as in fr3-teleop) and
+                                                         a + Enter / b + Enter, so step 5 runs by hand guiding without fr3-teleop
+                                                         (fr3-teleop must NOT run: its stream keeps the arm stiff).
 Options: --config PATH (default: config.toml of fr3_demo, or $FR3_DEMO_CONFIG), --out DIR (default wam_day1), --exposure-us N
 (manual exposure; default: leave auto exposure on, only stop it from lowering the frame rate, as fr3_demo does),
 --front WxH@F / --top WxH@F (another colour mode, e.g. --front 1280x720@30, if a camera refuses the default one).
@@ -31,7 +34,7 @@ ap.add_argument("--config", default=os.environ.get("FR3_DEMO_CONFIG", "config.to
 ap.add_argument("--out", default="wam_day1")
 ap.add_argument("--seconds", type=float, default=20.0)
 ap.add_argument("--wrist", action="store_true", help="also open the wrist camera (tests USB bandwidth with all three)")
-ap.add_argument("--robot", action="store_true", help="snap: also read joint angles and gripper width from Bamboo (read only)")
+ap.add_argument("--robot", action="store_true", help="snap: also read joint angles and gripper width from Bamboo; gamepad A / B (or a / b + Enter) close / open the gripper")
 ap.add_argument("--exposure-us", type=float, default=0.0)
 ap.add_argument("--front", default="1920x1080@30", help="front camera colour mode WxH@FPS")
 ap.add_argument("--top", default="960x540@30", help="top camera colour mode WxH@FPS")
@@ -147,18 +150,51 @@ try:
             from bamboo import BambooFrankaClient
             g = cfg.get("gripper", {}); robot = BambooFrankaClient(server_ip=cfg["robot"]["server_ip"], control_port=cfg["robot"]["control_port"], gripper_port=g.get("port", 5559),
                                                                   gripper_type=g.get("type", "robotiq"), enable_gripper=bool(g.get("enabled", True)))
-        n = 0
-        print(f"saving to {out}; Enter = save one snapshot, q + Enter = stop")
+        n = 0; rlock = threading.Lock(); pad = None                      # rlock: the Bamboo client's sockets are shared by the gamepad thread
+
+        def grip(close):
+            """close (gamepad A, as fr3-teleop: speed 0.05, force [gripper] close_force) or open (B: speed 0.05, force 0.1) the gripper, blocking"""
+            try:
+                with rlock:
+                    r = robot.close_gripper(speed=0.05, force=float(cfg.get("gripper", {}).get("close_force", 0.8)), blocking=True) if close else robot.open_gripper(speed=0.05, force=0.1, blocking=True)
+                print(f"  gripper {'closed' if close else 'opened'}" if r.get("success", False) else f"  gripper command FAILED: {r}")
+            except Exception as e:
+                print(f"  gripper command FAILED: {e}")
+
+        if robot is not None:
+            try:
+                from fr3_demo.joystick import LinuxJoystick
+                pad = LinuxJoystick(cfg.get("joystick", {}).get("device", "/dev/input/js0")).open()
+
+                def pad_loop():
+                    last = pad.snapshot().press_counts
+                    while pad is not None:
+                        now = pad.snapshot().press_counts
+                        if len(now) > 2 and len(last) > 2:
+                            if now[2] > last[2]: grip(True)                # A (fr3_demo.teleop.Mapping.close_button)
+                            elif now[1] > last[1]: grip(False)             # B (open_button)
+                        last = now; time.sleep(0.05)
+                threading.Thread(target=pad_loop, daemon=True).start(); print("gamepad: A = close gripper, B = open gripper")
+            except Exception as e:
+                pad = None; print(f"no gamepad ({e}); a + Enter / b + Enter close / open the gripper")
+        print(f"saving to {out}; Enter = save one snapshot, q + Enter = stop" + (", a / b + Enter = close / open the gripper" if robot is not None else ""))
         while True:
-            if input().strip().lower() == "q": break
+            cmd = input().strip().lower()
+            if cmd == "q": break
+            if cmd in ("a", "b"):
+                if robot is None: print("  the gripper needs --robot")
+                else: grip(cmd == "a")
+                continue
             rec = {"index": n, "time": datetime.now().isoformat(timespec="milliseconds")}
             if robot is not None:
-                st = robot.get_joint_states(); rec["qpos"] = [float(x) for x in st["qpos"]]; rec["controller_time"] = float(st.get("time_sec", 0.0))
-                gs = robot.get_gripper_state()
+                with rlock:
+                    st = robot.get_joint_states(); rec["qpos"] = [float(x) for x in st["qpos"]]; rec["controller_time"] = float(st.get("time_sec", 0.0))
+                    gs = robot.get_gripper_state()
                 if gs.get("success", False): rec["gripper_width_m"] = float(gs["state"]["width"])
             for k, c in cams.items(): Image.fromarray(c.frame()).save(os.path.join(out, f"{n:03d}_{k}.png"))
             json.dump(rec, open(os.path.join(out, f"{n:03d}.json"), "w"), indent=1)
             print(f"  saved {n:03d}" + (f"  qpos {np.round(rec['qpos'], 3).tolist()}" if "qpos" in rec else "")); n += 1
+        if pad is not None: p, pad = pad, None; p.close()
         if robot is not None and hasattr(robot, "close"): robot.close()
         print(f"{n} snapshots in {out}")
 finally:
