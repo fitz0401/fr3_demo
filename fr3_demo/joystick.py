@@ -104,15 +104,22 @@ class LinuxJoystick:
                             return
                         if len(payload) != _EVENT.size:
                             return
-                        _, value, event_type, number = _EVENT.unpack(payload)
-                        event_type &= ~_EVENT_INIT
+                        _, value, raw_type, number = _EVENT.unpack(payload)
+                        is_init = bool(raw_type & _EVENT_INIT)
+                        event_type = raw_type & ~_EVENT_INIT
                         now = time.monotonic()
                         with self._lock:
                             if event_type == _EVENT_AXIS and number < len(self._axes):
                                 self._axes[number] = max(-1.0, min(1.0, value / 32767.0))
                             elif event_type == _EVENT_BUTTON and number < len(self._buttons):
                                 pressed = bool(value)
-                                if pressed and not self._buttons[number]:
+                                # A press is a real button event, never the synthetic JS_EVENT_INIT state report
+                                # sent on open. joydev stops listening when its last reader closes, so a button
+                                # released after that (Back, which ends teleop and every trial) is reported to the
+                                # next reader as still held; counting that report fired a Back nobody pressed
+                                # (peel-v3rt, 2026-12-07: three trials stopped before the first step). joydev never
+                                # repeats a press, so every non-init press counts, even when the state was stale.
+                                if pressed and not is_init:
                                     self._press_counts[number] += 1
                                 self._buttons[number] = pressed
                             self._timestamp = now
