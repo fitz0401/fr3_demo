@@ -1,0 +1,86 @@
+{
+ "front": {
+  "serial": "047322071010",
+  "device": "Intel RealSense D435I",
+  "width": 1920,
+  "height": 1080,
+  "fx": 1365.26123046875,
+  "fy": 1365.7159423828125,
+  "ppx": 962.9692993164062,
+  "ppy": 538.9951782226562,
+  "model": "distortion.inverse_brown_conrady",
+  "coeffs": [
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "fps": 8,
+  "rotate_180_in_fr3_demo": false,
+  "exposure_at_start": {
+   "value": 166.0,
+   "min": 1.0,
+   "max": 10000.0,
+   "description": "Controls exposure time of color camera. Setting any value will disable auto exposure",
+   "auto": 1.0
+  },
+  "note": "factory intrinsics of the colour stream in this mode, image NOT rotated"
+ },
+ "top": {
+  "serial": "f1421698",
+  "device": "Intel RealSense L515",
+  "width": 960,
+  "height": 540,
+  "fx": 678.2799072265625,
+  "fy": 678.4171752929688,
+  "ppx": 489.1631774902344,
+  "ppy": 274.53045654296875,
+  "model": "distortion.brown_conrady",
+  "coeffs": [
+   0.17164236307144165,
+   -0.5237396955490112,
+   -0.0014957672683522105,
+   5.244912244961597e-05,
+   0.4831339716911316
+  ],
+  "fps": 30,
+  "rotate_180_in_fr3_demo": true,
+  "exposure_at_start": {
+   "value": 166.0,
+   "min": 1.0,
+   "max": 10000.0,
+   "description": "Controls exposure time of color camera. Setting any value will disable auto exposure",
+   "auto": 1.0
+  },
+  "note": "factory intrinsics of the colour stream in this mode, image NOT rotated"
+ },
+ "wrist": {
+  "serial": "309622300781",
+  "device": "Intel RealSense D456",
+  "width": 424,
+  "height": 240,
+  "fx": 213.13897705078125,
+  "fy": 212.80810546875,
+  "ppx": 211.74612426757812,
+  "ppy": 119.8075180053711,
+  "model": "distortion.inverse_brown_conrady",
+  "coeffs": [
+   -0.055542148649692535,
+   0.06519066542387009,
+   -0.0003521725011523813,
+   -0.0001076584667316638,
+   -0.020663343369960785
+  ],
+  "fps": 60,
+  "rotate_180_in_fr3_demo": true,
+  "exposure_at_start": {
+   "value": 166.0,
+   "min": 1.0,
+   "max": 10000.0,
+   "description": "Controls exposure time of color camera. Setting any value will disable auto exposure",
+   "auto": 1.0
+  },
+  "note": "factory intrinsics of the colour stream in this mode, image NOT rotated"
+ }
+}
