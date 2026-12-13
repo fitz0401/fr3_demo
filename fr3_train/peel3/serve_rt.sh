@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # peel-v3 re-timed round, GPU machine (2026-12-07): start the three policy servers of one block in tmux session "peel3rt".
 #   fr3_train/peel3/serve_rt.sh 1            block 1 (A P Q) on ports 8005 / 8006 / 8007
+#   fr3_train/peel3/serve_rt.sh 4            block 4 (A P2 Q2), added 2026-12-13
 #   fr3_train/peel3/serve_rt.sh 1 --check    first self-test + golden check of the block's three bundles (~3 min), then start
 # To change block: tmux kill-session -t peel3rt, then serve_rt.sh <next block>. The robot PC checks the model name on
 # every trial, so a block that is not being served cannot be run by mistake.
@@ -10,7 +11,7 @@ set -euo pipefail
 FR3=$(cd "$(dirname "$0")/../.." && pwd)
 source "$FR3/fr3_train/peel3/rt_models.sh"
 b=${1:-}
-[[ "$b" =~ ^[123]$ ]] || { echo "用法：fr3_train/peel3/serve_rt.sh <块 1|2|3> [--check]" >&2; exit 2; }
+[[ "$b" =~ ^[1234]$ ]] || { echo "用法：fr3_train/peel3/serve_rt.sh <块 1|2|3|4> [--check]" >&2; exit 2; }
 MODELS=${MODELS:-/mnt/data/yurui/models/peel3}
 OPENPI_DIR=${OPENPI_DIR:-$HOME/openpi_wine}
 LOG=${LOG:-$HOME/peel3rt_server_logs}

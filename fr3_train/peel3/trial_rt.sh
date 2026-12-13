@@ -3,6 +3,7 @@
 #   fr3_train/peel3/trial_rt.sh            next trial (first number without a log, from the current block on)
 #   fr3_train/peel3/trial_rt.sh N          trial N (a repeat keeps the old log under logs/redo_<time>/)
 #   fr3_train/peel3/trial_rt.sh block K    start (or skip to) block K: later calls without a number continue from there
+# 2026-12-13: block 4 (trials 46-60, A P2 Q2) and one more question after every trial (aim).
 # Every trial is at the RAISED height. Per trial: tells you what to set up, re-grip + grip check, checks that the server
 # on the port runs the expected model, runs the policy (--execute --auto-stop --trial-log), then asks the questions and
 # appends a row to trials/peel_v3rt/results.csv. The policy of a trial is NOT shown (blind scoring); SHOW=1 shows it.
@@ -13,15 +14,15 @@ T=trials/peel_v3rt; mkdir -p "$T/logs"
 log_of() { local f; for f in "$T"/logs/$(printf %02d "$1")_*.json; do [ -e "$f" ] && { echo "$f"; break; }; done; return 0; }
 
 if [ "${1:-}" = block ]; then
-  [[ "${2:-}" =~ ^[123]$ ]] || { echo "用法：fr3_train/peel3/trial_rt.sh block <1|2|3>" >&2; exit 2; }
+  [[ "${2:-}" =~ ^[1234]$ ]] || { echo "用法：fr3_train/peel3/trial_rt.sh block <1|2|3|4>" >&2; exit 2; }
   echo $(( ($2 - 1) * 15 + 1 )) > "$T/block_start"
   echo "从块 $2 开始（第 $(( ($2 - 1) * 15 + 1 ))–$(( $2 * 15 )) 次）。GPU 机上要跑着 fr3_train/peel3/serve_rt.sh $2。"; exit 0
 fi
 if [ $# -ge 1 ]; then n=$1; else
   n=$(cat "$T/block_start" 2>/dev/null || echo 1); while [ -n "$(log_of $n)" ]; do n=$((n + 1)); done
-  if [ $n -gt 45 ]; then echo "45 次已全部完成。"; exit 0; fi
+  if [ $n -gt 60 ]; then echo "60 次已全部完成。"; exit 0; fi
 fi
-[[ "$n" =~ ^[0-9]+$ ]] && [ "$n" -ge 1 ] && [ "$n" -le 45 ] || { echo "序号必须在 1-45 之间" >&2; exit 2; }
+[[ "$n" =~ ^[0-9]+$ ]] && [ "$n" -ge 1 ] && [ "$n" -le 60 ] || { echo "序号必须在 1-60 之间" >&2; exit 2; }
 b=$(block_of "$n"); m=$(letter_of "$n"); k=$(( (n - 1) % 15 )); c=L20
 p=${ONE_PORT:-$(port_of "$n")}
 name=${BUNDLE[$m]%_9999}
@@ -94,18 +95,20 @@ if near > 30:
 PY
 read -r -p "是不是因为刀切得太深（或刀柄碰到台钳）才手动停的？[y/n]: " dp; case $dp in y|Y) deep="STOP_DEEP " ;; *) deep="" ;; esac
 read -r -p "刀是不是在空中（没碰到柠檬）就开始削的动作？[y/n]: " ar; case $ar in y|Y) air="AIR_STROKE " ;; *) air="" ;; esac
+# 2026-12-13 (block 4): aim is asked directly; in blocks 1-2 it was only in the free notes ("aim poor", "poke from side").
+read -r -p "下刀的位置是不是没对准柠檬（落在柠檬旁边、从侧面戳、或刀柄先碰到柠檬）？[y/n]: " ai; case $ai in y|Y) aim="AIM_OFF " ;; *) aim="" ;; esac
 read -r -p "削下果皮了吗？[y/n]: " pe; case $pe in y|Y) peeled=1 ;; *) peeled=0 ;; esac
 read -r -p "削下的果皮大概多长（cm，回车 = 0）: " len; len=${len:-0}
 read -r -p "备注（扎深、卡住等；回车跳过）: " note
 csv=$T/results.csv
 [ -f "$csv" ] || echo "trial,model,cond,spacer_mm,lemon,peeled,peel_len_cm,end,note" > "$csv"
-echo "$n,$m,$c,$spacer,$lemon,$peeled,$len,\"$end\",\"${deep}${air}${note//\"/\'} gel_rest=${rest}px $redo\"" >> "$csv"
+echo "$n,$m,$c,$spacer,$lemon,$peeled,$len,\"$end\",\"${deep}${air}${aim}${note//\"/\'} gel_rest=${rest}px $redo\"" >> "$csv"
 echo "已记入 $csv。"
 if [ $k -lt 14 ]; then
   echo "下一次：第 $((n + 1)) 次（块 $b）。运行 fr3_train/peel3/trial_rt.sh"
 else
   echo "块 $b 的 15 次全部完成。把结果推上去：git add trials/peel_v3rt && git commit -m 'peel-v3rt block $b' && git push"
-  if [ "$b" -lt 3 ]; then
+  if [ "$b" -lt 4 ]; then
     echo "下一块（块 $((b + 1))）：GPU 机上 tmux kill-session -t peel3rt，再 fr3_train/peel3/serve_rt.sh $((b + 1))；然后这里运行 fr3_train/peel3/trial_rt.sh"
   fi
 fi
