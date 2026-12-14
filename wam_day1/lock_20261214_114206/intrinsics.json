@@ -1,0 +1,149 @@
+{
+ "front": {
+  "serial": "047322071010",
+  "device": "Intel RealSense D435I",
+  "width": 1920,
+  "height": 1080,
+  "fx": 1365.26123046875,
+  "fy": 1365.7159423828125,
+  "ppx": 962.9692993164062,
+  "ppy": 538.9951782226562,
+  "model": "distortion.inverse_brown_conrady",
+  "coeffs": [
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "fps": 8,
+  "rotate_180_in_fr3_demo": false,
+  "exposure_at_start": {
+   "value": 100.0,
+   "min": 1.0,
+   "max": 10000.0,
+   "description": "Controls exposure time of color camera. Setting any value will disable auto exposure",
+   "auto": 0.0
+  },
+  "exposure_lock": null,
+  "lock_file": null,
+  "depth_to_color": {
+   "rotation": [
+    0.9999915361404419,
+    0.001586759346537292,
+    -0.0038019875064492226,
+    -0.0015841810964047909,
+    0.9999985098838806,
+    0.0006810621125623584,
+    0.0038030624855309725,
+    -0.0006750333122909069,
+    0.9999925494194031
+   ],
+   "translation_m": [
+    0.014748379588127136,
+    0.00012397579848766327,
+    0.00021383509738370776
+   ],
+   "note": "depth (left imager) -> colour, RealSense SDK"
+  },
+  "note": "factory intrinsics of the colour stream in this mode, image NOT rotated"
+ },
+ "top": {
+  "serial": "f1421698",
+  "device": "Intel RealSense L515",
+  "width": 960,
+  "height": 540,
+  "fx": 678.2799072265625,
+  "fy": 678.4171752929688,
+  "ppx": 489.1631774902344,
+  "ppy": 274.53045654296875,
+  "model": "distortion.brown_conrady",
+  "coeffs": [
+   0.17164236307144165,
+   -0.5237396955490112,
+   -0.0014957672683522105,
+   5.244912244961597e-05,
+   0.4831339716911316
+  ],
+  "fps": 30,
+  "rotate_180_in_fr3_demo": true,
+  "exposure_at_start": {
+   "value": 100.0,
+   "min": 1.0,
+   "max": 10000.0,
+   "description": "Controls exposure time of color camera. Setting any value will disable auto exposure",
+   "auto": 0.0
+  },
+  "exposure_lock": null,
+  "lock_file": null,
+  "depth_to_color": {
+   "rotation": [
+    0.9999916553497314,
+    0.003403846640139818,
+    0.0022613394539803267,
+    -0.0033345590345561504,
+    0.9995452761650085,
+    -0.02996792644262314,
+    -0.0023623176384717226,
+    0.029960134997963905,
+    0.9995483160018921
+   ],
+   "translation_m": [
+    -0.001006699982099235,
+    0.014068016782402992,
+    -0.002150981454178691
+   ],
+   "note": "depth (left imager) -> colour, RealSense SDK"
+  },
+  "note": "factory intrinsics of the colour stream in this mode, image NOT rotated"
+ },
+ "wrist": {
+  "serial": "309622300781",
+  "device": "Intel RealSense D456",
+  "width": 424,
+  "height": 240,
+  "fx": 213.13897705078125,
+  "fy": 212.80810546875,
+  "ppx": 211.74612426757812,
+  "ppy": 119.8075180053711,
+  "model": "distortion.inverse_brown_conrady",
+  "coeffs": [
+   -0.055542148649692535,
+   0.06519066542387009,
+   -0.0003521725011523813,
+   -0.0001076584667316638,
+   -0.020663343369960785
+  ],
+  "fps": 60,
+  "rotate_180_in_fr3_demo": true,
+  "exposure_at_start": {
+   "value": 100.0,
+   "min": 1.0,
+   "max": 10000.0,
+   "description": "Controls exposure time of color camera. Setting any value will disable auto exposure",
+   "auto": 0.0
+  },
+  "exposure_lock": null,
+  "lock_file": null,
+  "depth_to_color": {
+   "rotation": [
+    0.999993622303009,
+    0.0020715577993541956,
+    -0.0029085599817335606,
+    -0.0020783045329153538,
+    0.9999951720237732,
+    -0.0023185070604085922,
+    0.0029037429485470057,
+    0.002324537141248584,
+    0.999993085861206
+   ],
+   "translation_m": [
+    -0.05908837541937828,
+    -0.0001330808299826458,
+    0.0004710843204520643
+   ],
+   "note": "depth (left imager) -> colour, RealSense SDK"
+  },
+  "note": "factory intrinsics of the colour stream in this mode, image NOT rotated"
+ }
+}

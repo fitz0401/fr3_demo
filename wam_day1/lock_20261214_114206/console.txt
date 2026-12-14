@@ -1,0 +1,20 @@
+connected RealSense devices: {'309622300781': 'Intel RealSense D456', '047322071010': 'Intel RealSense D435I', 'f1421698': 'Intel RealSense L515'}
+  front (Intel RealSense D435I) RGB modes: 1920x1080@8, 1280x720@15, 1280x720@10, 1280x720@6, 640x480@30, 640x480@15, 640x480@6, 424x240@60, 424x240@30, 424x240@15, 424x240@6
+  top (Intel RealSense L515) RGB modes: 1920x1080@30, 1920x1080@15, 1920x1080@6, 1280x720@60, 1280x720@30, 1280x720@15, 1280x720@6, 960x540@60, 960x540@30, 960x540@15, 960x540@6
+  wrist (Intel RealSense D456) RGB modes: 1280x800@8, 1280x720@15, 1280x720@10, 1280x720@5, 640x480@30, 640x480@15, 640x480@5, 424x240@60, 424x240@30, 424x240@15, 424x240@5
+opening front (Intel RealSense D435I, 047322071010) at 1920x1080@8
+  front: exposure now 100.0 (range 1.0-10000.0; Controls exposure time of color camera. Setting any value will disable auto exposure)
+opening top (Intel RealSense L515, f1421698) at 960x540@30
+  top: exposure now 100.0 (range 1.0-10000.0; Controls exposure time of color camera. Setting any value will disable auto exposure)
+opening wrist (Intel RealSense D456, 309622300781) at 424x240@60
+  wrist: exposure now 100.0 (range 1.0-10000.0; Controls exposure time of color camera. Setting any value will disable auto exposure)
+front: metering with auto exposure for 5 s, then locking ...
+    auto: mean grey 92.1, R/G 0.966, B/G 0.949, flicker 0.005; metadata none
+    locked: exposure 10.0 ms, gain 125, white balance 3100.0; grey 92.4 (1.003 x auto), R/G x 1.025, B/G x 1.200, flicker 0.000 -> NOT OK
+top: metering with auto exposure for 5 s, then locking ...
+    auto: mean grey 95.2, R/G 1.156, B/G 0.851, flicker 0.002; metadata none
+    locked: exposure 10.0 ms, gain 1720, white balance 2900.0; grey 95.1 (0.999 x auto), R/G x 0.965, B/G x 1.057, flicker 0.001 -> NOT OK
+wrist: metering with auto exposure for 5 s, then locking ...
+    auto: mean grey 98.7, R/G 0.967, B/G 0.958, flicker 0.000; metadata none
+    locked: exposure 10.0 ms, gain 92, white balance 2800.0; grey 99.0 (1.003 x auto), R/G x 1.078, B/G x 0.971, flicker 0.001 -> NOT OK
+NOT OK: front, top, wrist (picture differs from auto by more than 5 %); the lock file is written anyway, send me wam_day1/lock_20261214_114206 -> wam_day1/camera_lock.json

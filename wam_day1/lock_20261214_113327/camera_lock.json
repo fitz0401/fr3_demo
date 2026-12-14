@@ -1,0 +1,99 @@
+{
+ "time": "2026-12-14T11:34:25",
+ "note": "wam_snap.py lock (wam_tools/camera_lock.py); exposure_option counts 0.1 ms",
+ "cameras": {
+  "front": {
+   "serial": "047322071010",
+   "mode": "1920x1080@8",
+   "exposure_option": 100.0,
+   "exposure_ms": 10.0,
+   "gain": 81.0,
+   "white_balance": 2800.0,
+   "auto": {
+    "grey": 94.52887626993314,
+    "rgb": [
+     89.13061824845678,
+     97.21421272183642,
+     97.24334297839506
+    ],
+    "flicker_cv": 0.0013
+   },
+   "locked": {
+    "grey": 95.17505674511317,
+    "rgb": [
+     88.4303655478395,
+     94.13608048804014,
+     102.95365692515432
+    ],
+    "flicker_cv": 0.0001
+   },
+   "metadata_at_auto": {},
+   "grey_ratio": 1.007,
+   "rg_ratio": 1.025,
+   "bg_ratio": 1.093,
+   "ok": false
+  },
+  "top": {
+   "serial": "f1421698",
+   "mode": "960x540@30",
+   "exposure_option": 100.0,
+   "exposure_ms": 10.0,
+   "gain": 584.0,
+   "white_balance": 2800.0,
+   "auto": {
+    "grey": 98.03648437499999,
+    "rgb": [
+     118.44115258487653,
+     97.69022762345679,
+     78.00548032407409
+    ],
+    "flicker_cv": 0.0032
+   },
+   "locked": {
+    "grey": 98.02718428497943,
+    "rgb": [
+     119.6414023919753,
+     97.03479359567902,
+     77.41375771604939
+    ],
+    "flicker_cv": 0.0017
+   },
+   "metadata_at_auto": {},
+   "grey_ratio": 1.0,
+   "rg_ratio": 1.017,
+   "bg_ratio": 0.999,
+   "ok": true
+  },
+  "wrist": {
+   "serial": "309622300781",
+   "mode": "424x240@60",
+   "exposure_option": 100.0,
+   "exposure_ms": 10.0,
+   "gain": 24.0,
+   "white_balance": 2800.0,
+   "auto": {
+    "grey": 68.47761235587002,
+    "rgb": [
+     70.69399567610063,
+     73.56082448899372,
+     61.18027712264151
+    ],
+    "flicker_cv": 0.0002
+   },
+   "locked": {
+    "grey": 70.94366155660377,
+    "rgb": [
+     79.16543828616352,
+     76.24215310534592,
+     57.441420990566044
+    ],
+    "flicker_cv": 0.0016
+   },
+   "metadata_at_auto": {},
+   "grey_ratio": 1.036,
+   "rg_ratio": 1.08,
+   "bg_ratio": 0.906,
+   "ok": false
+  }
+ }
+}

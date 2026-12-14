@@ -1,0 +1,99 @@
+{
+ "time": "2026-12-14T11:41:20",
+ "note": "wam_snap.py lock (wam_tools/camera_lock.py); exposure_option counts 0.1 ms",
+ "cameras": {
+  "front": {
+   "serial": "047322071010",
+   "mode": "1920x1080@8",
+   "exposure_option": 100.0,
+   "exposure_ms": 10.0,
+   "gain": 126.0,
+   "white_balance": 3100.0,
+   "auto": {
+    "grey": 91.60520391268005,
+    "rgb": [
+     89.05981987847221,
+     93.54110026041667,
+     91.89775679976852
+    ],
+    "flicker_cv": 0.003
+   },
+   "locked": {
+    "grey": 91.86967255015432,
+    "rgb": [
+     87.10665967399692,
+     88.23987099729938,
+     100.2298989679784
+    ],
+    "flicker_cv": 0.0001
+   },
+   "metadata_at_auto": {},
+   "grey_ratio": 1.003,
+   "rg_ratio": 1.037,
+   "bg_ratio": 1.156,
+   "ok": false
+  },
+  "top": {
+   "serial": "f1421698",
+   "mode": "960x540@30",
+   "exposure_option": 100.0,
+   "exposure_ms": 10.0,
+   "gain": 1576.0,
+   "white_balance": 2900.0,
+   "auto": {
+    "grey": 93.50476048096706,
+    "rgb": [
+     107.39731481481482,
+     93.49229070216049,
+     79.59269000771604
+    ],
+    "flicker_cv": 0.0019
+   },
+   "locked": {
+    "grey": 93.41896186985596,
+    "rgb": [
+     104.13728491512346,
+     92.96553626543209,
+     83.20059510030865
+    ],
+    "flicker_cv": 0.0005
+   },
+   "metadata_at_auto": {},
+   "grey_ratio": 0.999,
+   "rg_ratio": 0.975,
+   "bg_ratio": 1.051,
+   "ok": false
+  },
+  "wrist": {
+   "serial": "309622300781",
+   "mode": "424x240@60",
+   "exposure_option": 100.0,
+   "exposure_ms": 10.0,
+   "gain": 70.0,
+   "white_balance": 2800.0,
+   "auto": {
+    "grey": 72.70837755503145,
+    "rgb": [
+     72.59287539308175,
+     76.96925117924528,
+     68.58011006289308
+    ],
+    "flicker_cv": 0.0007
+   },
+   "locked": {
+    "grey": 75.36778039832285,
+    "rgb": [
+     78.28149567610063,
+     77.82869496855346,
+     69.98400648584905
+    ],
+    "flicker_cv": 0.0003
+   },
+   "metadata_at_auto": {},
+   "grey_ratio": 1.037,
+   "rg_ratio": 1.066,
+   "bg_ratio": 1.009,
+   "ok": false
+  }
+ }
+}
