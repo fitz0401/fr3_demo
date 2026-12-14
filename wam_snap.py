@@ -7,17 +7,23 @@ it only reads the camera serials, the Bamboo address, the gripper force and the 
                                                          (and the wrist camera at its usual 424x240@60 with --wrist) for N seconds;
                                                          report delivered frame rates and gaps, save one PNG per camera and the
                                                          factory intrinsics -> wam_day1/check_<time>/
+  python wam_snap.py lock                                open all three cameras, let each meter the scene with auto exposure, then lock manual exposure,
+                                                         gain and white balance that give the same picture -> wam_day1/camera_lock.json (+ lock_<time>/
+                                                         with an auto and a locked PNG per camera). Curtains closed, ceiling lights on, arm and board as
+                                                         during recording. check and snap apply camera_lock.json whenever it exists (--auto: do not).
   python wam_snap.py snap [--robot]                      keep the cameras open; every Enter saves one full-resolution PNG per camera
                                                          (and with --robot the joint angles and gripper width) ->
                                                          wam_day1/snap_<time>/NNN_*.png, NNN.json ; type q + Enter to stop
                                                          With --robot the gripper also obeys gamepad A / B (close / open, as in fr3-teleop) and
                                                          a + Enter / b + Enter, so step 5 runs by hand guiding without fr3-teleop
                                                          (fr3-teleop must NOT run: its stream keeps the arm stiff).
-Options: --config PATH (default: config.toml of fr3_demo, or $FR3_DEMO_CONFIG), --out DIR (default wam_day1), --exposure-us N
-(manual exposure; default: leave auto exposure on, only stop it from lowering the frame rate, as fr3_demo does),
+Options: --config PATH (default: config.toml of fr3_demo, or $FR3_DEMO_CONFIG), --out DIR (default wam_day1), --lock PATH (default
+OUT/camera_lock.json), --auto (ignore the lock file), --exposure-ms N (manual exposure of all cameras, overrides the lock file; without a
+lock file and without it: auto exposure, only stopped from lowering the frame rate, as fr3_demo does),
 --front WxH@F / --top WxH@F (another colour mode, e.g. --front 1280x720@15, if a camera refuses the default one).
 Before opening anything it prints every RGB mode each camera offers (also saved in modes.json).
-Written 2026-12-07 on the cluster; NOT yet run on the robot hardware."""
+Written 2026-12-07 on the cluster; NOT yet run on the robot hardware. 2026-12-14: lock mode and lock file (wam_tools/camera_lock.py,
+mock-tested only); --exposure-us replaced by --exposure-ms (the option counts 0.1 ms, so the old value was 100 x too long)."""
 import argparse, json, os, sys, threading, time
 from datetime import datetime
 
@@ -29,16 +35,24 @@ except ModuleNotFoundError:          # Python 3.10
     import tomli as tomllib
 
 ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-ap.add_argument("mode", choices=("check", "snap"))
+ap.add_argument("mode", choices=("check", "snap", "lock"))
 ap.add_argument("--config", default=os.environ.get("FR3_DEMO_CONFIG", "config.toml"))
 ap.add_argument("--out", default="wam_day1")
 ap.add_argument("--seconds", type=float, default=20.0)
 ap.add_argument("--wrist", action="store_true", help="also open the wrist camera (tests USB bandwidth with all three)")
 ap.add_argument("--robot", action="store_true", help="snap: also read joint angles and gripper width from Bamboo; gamepad A / B (or a / b + Enter) close / open the gripper")
-ap.add_argument("--exposure-us", type=float, default=0.0)
+ap.add_argument("--exposure-ms", type=float, default=0.0, help="manual exposure in ms for all cameras (overrides the lock file)")
+ap.add_argument("--lock", default=None, help="lock file (default OUT/camera_lock.json)")
+ap.add_argument("--auto", action="store_true", help="do not apply the lock file: auto exposure and white balance")
 ap.add_argument("--front", default="1920x1080@8", help="front camera colour mode WxH@FPS (the D435I offers 1920x1080 only at 8 fps)")
 ap.add_argument("--top", default="960x540@30", help="top camera colour mode WxH@FPS")
 a = ap.parse_args()
+if a.mode == "lock": a.wrist = True                                   # the lock covers all three cameras
+LOCK_PATH = a.lock or os.path.join(a.out, "camera_lock.json")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "wam_tools")); import camera_lock as CL
+LOCK = None if (a.auto or a.mode == "lock" or a.exposure_ms > 0) else CL.load(LOCK_PATH)
+if a.mode != "lock":
+    print(f"exposure: {'manual ' + str(a.exposure_ms) + ' ms (--exposure-ms)' if a.exposure_ms > 0 else ('LOCKED from ' + LOCK_PATH + ' of ' + LOCK.get('time', '?') if LOCK else 'AUTO (' + ('--auto' if a.auto else 'no ' + LOCK_PATH) + ')')}")
 
 
 def mode(s):
@@ -71,6 +85,21 @@ def rgb_modes(serial):
     return sorted(out, reverse=True)
 
 
+def extrinsics(serial):
+    """the device's own depth (left imager) -> colour transform, read from the stream profiles without streaming (12-14: places the
+    wrist D456's body relative to its colour lens for the twin; the body centre sits half the 95 mm baseline inside the left imager)"""
+    prof = {}
+    for sensor in devs[serial].query_sensors():
+        for p in sensor.get_stream_profiles():
+            if p.stream_type() in (rs.stream.depth, rs.stream.color) and p.stream_type() not in prof: prof[p.stream_type()] = p
+    if len(prof) < 2: return None
+    try:
+        e = prof[rs.stream.depth].get_extrinsics_to(prof[rs.stream.color])
+        return dict(rotation=[float(x) for x in e.rotation], translation_m=[float(x) for x in e.translation], note="depth (left imager) -> colour, RealSense SDK")
+    except RuntimeError as err:
+        return dict(error=str(err))
+
+
 MODES = {k: rgb_modes(s) for k, (s, *_ ) in CAMS.items()}
 for k, m in MODES.items():
     print(f"  {k} ({present[CAMS[k][0]]}) RGB modes: " + ", ".join(f"{w}x{h}@{f}" for w, h, f in m))
@@ -83,16 +112,24 @@ class Cam:
     """one RealSense colour stream; keeps the latest frame and the host arrival time of every frame"""
     def __init__(self, name, serial, w, h, fps):
         self.name, self.lock, self.latest, self.times, self.stop, self.expo = name, threading.Lock(), None, [], False, {}
+        self.count, self.ring, self.meta, self.sensor, self.locked = 0, [], None, None, None
         self.pipe = rs.pipeline(); c = rs.config(); c.enable_device(serial); c.enable_stream(rs.stream.color, w, h, rs.format.rgb8, fps)
         prof = self.pipe.start(c)
         for sensor in prof.get_device().query_sensors():
             if "RGB" not in sensor.get_info(rs.camera_info.name): continue        # only the colour sensor ("RGB Camera")
+            self.sensor = sensor
             try:
                 if sensor.supports(rs.option.auto_exposure_priority): sensor.set_option(rs.option.auto_exposure_priority, 0.0)
-                if a.exposure_us > 0 and sensor.supports(rs.option.enable_auto_exposure):
+                if a.exposure_ms > 0 and sensor.supports(rs.option.enable_auto_exposure):
                     sensor.set_option(rs.option.enable_auto_exposure, 0.0)
                     if sensor.supports(rs.option.enable_auto_white_balance): sensor.set_option(rs.option.enable_auto_white_balance, 0.0)
-                    sensor.set_option(rs.option.exposure, a.exposure_us)     # units: see the printed description below
+                    sensor.set_option(rs.option.exposure, round(a.exposure_ms / CL.UNIT_MS))     # the option counts 0.1 ms
+                elif LOCK is not None:
+                    if name not in LOCK.get("cameras", {}): sys.exit(f"{LOCK_PATH} has no entry for the {name} camera: run  python wam_snap.py lock  again")
+                    e = LOCK["cameras"][name]
+                    if e.get("serial") not in (None, serial): sys.exit(f"{LOCK_PATH} was made for {name} camera {e.get('serial')}, but {serial} is connected: run  python wam_snap.py lock  again")
+                    if e["exposure_ms"] > 1000.0 / fps: print(f"  {name}: WARNING locked exposure {e['exposure_ms']} ms is longer than a frame at {fps} fps")
+                    self.locked = CL.apply(rs, sensor, e); print(f"  {name}: LOCKED exposure {e['exposure_ms']} ms, gain {e['gain']:g}, white balance {e['white_balance']}")
                 if sensor.supports(rs.option.exposure):
                     r = sensor.get_option_range(rs.option.exposure)
                     self.expo = dict(value=sensor.get_option(rs.option.exposure), min=r.min, max=r.max, description=sensor.get_option_description(rs.option.exposure),
@@ -102,7 +139,9 @@ class Cam:
                 print(f"  {name}: could not set an exposure option: {e}")
         vp = prof.get_stream(rs.stream.color).as_video_stream_profile(); i = vp.get_intrinsics()
         self.intr = dict(serial=serial, device=present[serial], width=i.width, height=i.height, fx=i.fx, fy=i.fy, ppx=i.ppx, ppy=i.ppy, model=str(i.model), coeffs=list(i.coeffs),
-                         fps=fps, rotate_180_in_fr3_demo=bool(ROT[name]), exposure_at_start=self.expo, note="factory intrinsics of the colour stream in this mode, image NOT rotated")
+                         fps=fps, rotate_180_in_fr3_demo=bool(ROT[name]), exposure_at_start=self.expo, exposure_lock=self.locked, lock_file=LOCK_PATH if self.locked else None,
+                         depth_to_color=extrinsics(serial),
+                         note="factory intrinsics of the colour stream in this mode, image NOT rotated")
         self.th = threading.Thread(target=self.loop, daemon=True); self.th.start()
 
     def loop(self):
@@ -111,8 +150,25 @@ class Cam:
             except RuntimeError: continue
             f = fs.get_color_frame()
             if not f: continue
-            t = time.monotonic(); img = np.asanyarray(f.get_data()).copy()
-            with self.lock: self.latest = img; self.times.append(t)
+            t = time.monotonic(); img = np.asanyarray(f.get_data()).copy(); md = {}
+            for k in ("actual_exposure", "gain_level", "white_balance"):
+                v = getattr(rs.frame_metadata_value, k, None)
+                try:
+                    if v is not None and f.supports_frame_metadata(v): md[k] = float(f.get_frame_metadata(v))
+                except RuntimeError: pass
+            with self.lock:
+                self.latest = img; self.times.append(t); self.meta = md; self.count += 1; self.ring.append((self.count, img, md)); self.ring = self.ring[-16:]
+
+    def grab(self, n, skip=3):
+        """n frames that started after this call (skip frames let a new option setting take effect), with their metadata"""
+        with self.lock: c0 = self.count
+        t0 = time.monotonic()
+        while True:
+            with self.lock:
+                got = [(i, m) for c, i, m in self.ring if c > c0 + skip]
+            if len(got) >= n: return [g[0] for g in got[:n]], [g[1] for g in got[:n]]
+            if time.monotonic() - t0 > 10 + 3 * n: raise RuntimeError(f"{self.name}: fewer than {n} new frames")
+            time.sleep(0.01)
 
     def frame(self):
         with self.lock: return None if self.latest is None else self.latest.copy()
@@ -131,7 +187,18 @@ try:
     while any(c.frame() is None for c in cams.values()):
         if time.monotonic() - t0 > 10: sys.exit("no frame within 10 s from: " + ", ".join(k for k, c in cams.items() if c.frame() is None))
         time.sleep(0.05)
-    if a.mode == "check":
+    if a.mode == "lock":
+        res = {}
+        for k, c in cams.items():
+            print(f"{k}: metering with auto exposure for {CL.SETTLE_S:.0f} s, then locking ..."); time.sleep(2.0)
+            Image.fromarray(c.frame()).save(os.path.join(out, f"{k}_auto.png"))
+            res[k] = dict(serial=CAMS[k][0], mode=f"{CAMS[k][1]}x{CAMS[k][2]}@{CAMS[k][3]}", **CL.lock_camera(rs, c.sensor, c.grab, CAMS[k][3], log=print))
+            Image.fromarray(c.grab(1)[0][0]).save(os.path.join(out, f"{k}_locked.png"))
+        L = dict(time=datetime.now().isoformat(timespec="seconds"), note="wam_snap.py lock (wam_tools/camera_lock.py); exposure_option counts 0.1 ms", cameras=res)
+        json.dump(L, open(os.path.join(out, "camera_lock.json"), "w"), indent=1); json.dump(L, open(LOCK_PATH, "w"), indent=1)
+        bad = [k for k, r in res.items() if not r["ok"]]
+        print(("ALL OK" if not bad else f"NOT OK: {', '.join(bad)} (picture differs from auto by more than 5 %); the lock file is written anyway, send me {out}") + f" -> {LOCK_PATH}")
+    elif a.mode == "check":
         for c in cams.values():
             with c.lock: c.times.clear()
         time.sleep(a.seconds); rep = {}
@@ -203,6 +270,7 @@ try:
                 last_q = q2; rec["qpos"] = q2.tolist(); rec["controller_time"] = t2
                 if gs.get("success", False): rec["gripper_width_m"] = float(gs["state"]["width"])
             for k, c in cams.items(): Image.fromarray(c.frame()).save(os.path.join(out, f"{n:03d}_{k}.png"))
+            rec["camera_metadata"] = {k: c.meta for k, c in cams.items() if c.meta}
             json.dump(rec, open(os.path.join(out, f"{n:03d}.json"), "w"), indent=1)
             print(f"  saved {n:03d}" + (f"  qpos {np.round(rec['qpos'], 3).tolist()}{moved}" if "qpos" in rec else "")); n += 1
         if pad is not None: p, pad = pad, None; p.close()
