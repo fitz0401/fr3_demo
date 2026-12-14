@@ -7,10 +7,12 @@ it only reads the camera serials, the Bamboo address, the gripper force and the 
                                                          (and the wrist camera at its usual 424x240@60 with --wrist) for N seconds;
                                                          report delivered frame rates and gaps, save one PNG per camera and the
                                                          factory intrinsics -> wam_day1/check_<time>/
-  python wam_snap.py lock                                open all three cameras, let each meter the scene with auto exposure, then lock manual exposure,
-                                                         gain and white balance that give the same picture -> wam_day1/camera_lock.json (+ lock_<time>/
-                                                         with an auto and a locked PNG per camera). Curtains closed, ceiling lights on, arm and board as
-                                                         during recording. check and snap apply camera_lock.json whenever it exists (--auto: do not).
+  python wam_snap.py lock                                open all three cameras and lock manual exposure, gain and white balance on the white cells of the
+                                                         ArUco markers in view (white paper grey and at 200 of 255, wam_tools/camera_lock.py v2)
+                                                         -> wam_day1/camera_lock.json (+ lock_<time>/ with an auto and a locked PNG per camera).
+                                                         Curtains closed, ceiling lights on, board on the table, arm above the board so the wrist
+                                                         camera sees a table marker. check and snap apply camera_lock.json whenever it exists
+                                                         (--auto: do not, and switch the cameras back to auto).
   python wam_snap.py snap [--robot]                      keep the cameras open; every Enter saves one full-resolution PNG per camera
                                                          (and with --robot the joint angles and gripper width) ->
                                                          wam_day1/snap_<time>/NNN_*.png, NNN.json ; type q + Enter to stop
@@ -23,7 +25,9 @@ lock file and without it: auto exposure, only stopped from lowering the frame ra
 --front WxH@F / --top WxH@F (another colour mode, e.g. --front 1280x720@15, if a camera refuses the default one).
 Before opening anything it prints every RGB mode each camera offers (also saved in modes.json).
 Written 2026-12-07 on the cluster; NOT yet run on the robot hardware. 2026-12-14: lock mode and lock file (wam_tools/camera_lock.py,
-mock-tested only); --exposure-us replaced by --exposure-ms (the option counts 0.1 ms, so the old value was 100 x too long)."""
+mock-tested only); --exposure-us replaced by --exposure-ms (the option counts 0.1 ms, so the old value was 100 x too long).
+2026-12-14 afternoon: lock v2 (white marker cells instead of the whole-image mean; the three morning runs clipped white paper), the auto
+PNG is saved after 5 s of real auto exposure, and check / snap without a lock file switch the cameras back to auto."""
 import argparse, json, os, sys, threading, time
 from datetime import datetime
 
@@ -127,9 +131,12 @@ class Cam:
                 elif LOCK is not None:
                     if name not in LOCK.get("cameras", {}): sys.exit(f"{LOCK_PATH} has no entry for the {name} camera: run  python wam_snap.py lock  again")
                     e = LOCK["cameras"][name]
+                    if e.get("version", 1) < 2: sys.exit(f"{LOCK_PATH} is from the first lock version (whole-image metering, white paper clipped): run  python wam_snap.py lock  again")
                     if e.get("serial") not in (None, serial): sys.exit(f"{LOCK_PATH} was made for {name} camera {e.get('serial')}, but {serial} is connected: run  python wam_snap.py lock  again")
                     if e["exposure_ms"] > 1000.0 / fps: print(f"  {name}: WARNING locked exposure {e['exposure_ms']} ms is longer than a frame at {fps} fps")
                     self.locked = CL.apply(rs, sensor, e); print(f"  {name}: LOCKED exposure {e['exposure_ms']} ms, gain {e['gain']:g}, white balance {e['white_balance']}")
+                else:
+                    CL.set_auto(rs, sensor)                # RealSense keeps manual settings on the device after a program ends: switch back explicitly
                 if sensor.supports(rs.option.exposure):
                     r = sensor.get_option_range(rs.option.exposure)
                     self.expo = dict(value=sensor.get_option(rs.option.exposure), min=r.min, max=r.max, description=sensor.get_option_description(rs.option.exposure),
@@ -190,14 +197,13 @@ try:
     if a.mode == "lock":
         res = {}
         for k, c in cams.items():
-            print(f"{k}: metering with auto exposure for {CL.SETTLE_S:.0f} s, then locking ..."); time.sleep(2.0)
-            Image.fromarray(c.frame()).save(os.path.join(out, f"{k}_auto.png"))
-            res[k] = dict(serial=CAMS[k][0], mode=f"{CAMS[k][1]}x{CAMS[k][2]}@{CAMS[k][3]}", **CL.lock_camera(rs, c.sensor, c.grab, CAMS[k][3], log=print))
-            Image.fromarray(c.grab(1)[0][0]).save(os.path.join(out, f"{k}_locked.png"))
+            print(f"{k}: auto exposure for {CL.SETTLE_S:.0f} s, then locking on the white marker cells ...")
+            save = lambda tag, img, k=k: Image.fromarray(img).save(os.path.join(out, f"{k}_{tag}.png"))
+            res[k] = dict(serial=CAMS[k][0], mode=f"{CAMS[k][1]}x{CAMS[k][2]}@{CAMS[k][3]}", **CL.lock_camera(rs, c.sensor, c.grab, CAMS[k][3], log=print, save=save))
         L = dict(time=datetime.now().isoformat(timespec="seconds"), note="wam_snap.py lock (wam_tools/camera_lock.py); exposure_option counts 0.1 ms", cameras=res)
         json.dump(L, open(os.path.join(out, "camera_lock.json"), "w"), indent=1); json.dump(L, open(LOCK_PATH, "w"), indent=1)
         bad = [k for k, r in res.items() if not r["ok"]]
-        print(("ALL OK" if not bad else f"NOT OK: {', '.join(bad)} (picture differs from auto by more than 5 %); the lock file is written anyway, send me {out}") + f" -> {LOCK_PATH}")
+        print(("ALL OK" if not bad else f"NOT OK: {', '.join(bad)} (see the lines above; the lock file is written anyway, push {out})") + f" -> {LOCK_PATH}")
     elif a.mode == "check":
         for c in cams.values():
             with c.lock: c.times.clear()
