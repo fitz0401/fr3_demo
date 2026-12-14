@@ -1,0 +1,6 @@
+# peel-v3 confirmatory round: combined sha256 of each deployment bundle as it stands on JUPITER, where its golden check
+# reproduces the training pipeline exactly (actions max|diff| 0.00e+00). serve_cf.sh --check compares with
+#   find params assets force_model.json BUNDLE.json golden.npz -type f | LC_ALL=C sort | xargs sha256sum | sha256sum
+pi05_peel3_a_s0_9999 9982c231437b947be0aab076dfe13571d6d4d3c620909630872efde9ca98b568
+pi05_peel3_ar2_s0_9999 4d06eb95ad0f60cb30d6240aa4262a3f071a0512883057fea9e967f6735d7b6f
+pi05_peel3_ar2_s1_9999 08dadaa8616cf0e2ab35e737c3bc8886339b4cdaa40d8bfc69be19fb623eb5cd
