@@ -1,0 +1,5 @@
+# peel-v3fl (2026-12-15): combined sha256 of the deployment bundles trained on Leonardo, computed there with the rule of
+# serve_cf.sh --check (handoff-rategrid ec6dfce, jupiter/leonardo_results_20261214/bundles/cf_sha256_a_s1_s2.txt).
+# A / P2 / Q2 are in cf_sha256.txt. E2's line is added when Leonardo has trained it.
+pi05_peel3_a_s1_9999 2a519e0690b4414f1e20a87c8bab3b419134848fb172c836f3905a5bfc92969c
+pi05_peel3_a_s2_9999 0841565bbb33ec2d2bcf4197b63c52d3b03a1bd1d6ad03733f4d70cc9ade1077
