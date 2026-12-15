@@ -1,0 +1,53 @@
+{
+ "checkpoint_profile": "peel_force",
+ "server_model": "pi05_peel3_a_s0",
+ "bundle_step": 9999,
+ "prompt": "peel the lemon",
+ "execute": false,
+ "max_joint_speed": 0.35,
+ "auto_stop": null,
+ "start_time": 1797336651.2405343,
+ "end_time": 1797336660.2697318,
+ "duration_s": 9.029,
+ "steps": 0,
+ "end_reason": "check",
+ "error": null,
+ "pour": {
+  "started": false,
+  "first_step": null,
+  "steps": 0,
+  "max_tilt_deg": 0.0
+ },
+ "fault_active_steps": 0,
+ "gripper_min": 1.0,
+ "gripper_closed_empty": false,
+ "inference_ms_median": 163.9,
+ "inferences": 1,
+ "arrays": null,
+ "events": [
+  {
+   "t": 5.942,
+   "event": "force",
+   "wrench_mean": [
+    -0.512,
+    -0.878,
+    -1.143,
+    -0.318,
+    -0.424,
+    -0.19
+   ],
+   "valid_fraction": 1.0,
+   "staleness_ms": 1.0
+  },
+  {
+   "t": 5.942,
+   "event": "tactile",
+   "values": [
+    -1.1004,
+    -0.352,
+    0.0167,
+    0.0006
+   ]
+  }
+ ]
+}
