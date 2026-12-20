@@ -12,15 +12,36 @@
 
 ## 0. 第一次之前：把三个新包拉到 GPU 机（只做一次）
 
-C、E、E2 是在 Leonardo 上训练的，每个约 6 GB。照第二批的办法：从自己的电脑 `ssh -A` 进实验室 GPU 机，再从 Leonardo 拉到 `/mnt/data/yurui/models/peel3/`：
+A、P2、Q2 在 GPU 机上已经有了（12-15 用过）。新的三个包都在 JUPITER `/e/project1/e-dev-2026d09-192/du6/peel3/deploy/`，每个约 6 GB，拉到 `/mnt/data/yurui/models/peel3/`：
+
+| 包 | 策略 | 说明 |
+|---|---|---|
+| `pi05_peel3_a_s1_9999` | C | 2026-12-21 在 JUPITER 重训（Leonardo 上原来那份连不上） |
+| `pi05_peel3_a_s2_9999` | E | 同上 |
+| `pi05_peel3_ar2_s2_9999` | E2 | 2026-12-19 在 JUPITER 训练 |
+
+和 12-07、12-13 拉 P、Q、P2、Q2 的办法一样，走隧道。自己的电脑上（如果还在 GPU 机上，先 `exit`）：
+
+```bash
+CERT=~/.ssh/id_login.jupiter.fz-juelich.de-cert.pub
+FP=$(ssh-keygen -lf $CERT | awk '{print $2}')
+for f in ~/.ssh/*; do [ -f "$f" ] && [[ $f != *.pub ]] && ssh-keygen -lf "$f" 2>/dev/null | grep -q "$FP" && KEY=$f; done; echo "私钥: $KEY"
+T=$(mktemp -d); ln -s "$KEY" $T/jkey; ln -s "$CERT" $T/jkey-cert.pub; ssh-add $T/jkey; rm -rf $T
+ssh-add -l | grep -i cert                    # 应看到一行带 CERT
+ssh -A -R 2222:login.jupiter.fz-juelich.de:22 <GPU 机用户名>@<GPU 机>
+```
+
+GPU 机上：
 
 ```bash
 for b in pi05_peel3_a_s1_9999 pi05_peel3_a_s2_9999 pi05_peel3_ar2_s2_9999; do
-  rsync -a <Leonardo 用户名>@data.leonardo.cineca.it:<Leonardo 上的部署目录>/$b /mnt/data/yurui/models/peel3/
+  rsync -a --info=progress2 -e "ssh -p 2222 -o HostKeyAlias=jupiter-tunnel" <JUPITER 用户名>@localhost:/e/project1/e-dev-2026d09-192/du6/peel3/deploy/$b /mnt/data/yurui/models/peel3/
 done
 ```
 
-完整路径在 Leonardo 的结果报告里（`handoff-rategrid` 分支 `jupiter/leonardo_results_20261215_e2/`）。E2 训好之前不能开始。
+**0a. 拉完核对**：`du -sh /mnt/data/yurui/models/peel3/pi05_peel3_a_s[12]_9999 /mnt/data/yurui/models/peel3/pi05_peel3_ar2_s2_9999`，每个约 6 GB。校验值由下面 `serve_fl.sh --check` 自动核对（三个都是 JUPITER 算的，在 `fl_sha256.txt`）。
+
+**0b. 通信**：上次 80 次里，前 24 次（约 2.4 小时）一次报错也没有，15 次报错（力读数中断、libfranka 中止）都出在之后，而且越往后越多。所以这次：从刚开机、控制程序刚启动的状态开始，机器人电脑上不开别的程序，24 次一口气做完。中途报错的那次照常算（日志里有开始削的时刻），不用重做；一步都没执行就停的，脚本自动挪开，下次运行重做这一次。
 
 ## 1. GPU 机
 
