@@ -50,7 +50,7 @@ git pull
 tmux kill-session -t peel3cf 2>/dev/null; fr3_train/peel3/serve_fl.sh --check
 ```
 
-`--check` 先核对六个包的校验值，再做自检和 golden 检查（约 10 分钟），然后起六个服务（端口 8005–8010）。每个服务约占 14 GB 显存，不够时脚本会说。
+`--check` 先核对六个包的校验值，再做自检和 golden 检查（约 10 分钟），然后起六个服务（端口 8005–8010）。每个服务约占 7.2 GB 显存（脚本默认用 platform 分配方式，六个正好放进 A6000；默认分配方式每个约 8.8 GB，放不下），不够时脚本会说。
 
 ## 2. 机器人电脑
 

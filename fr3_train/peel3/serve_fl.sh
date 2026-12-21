@@ -5,7 +5,7 @@
 #   fr3_train/peel3/serve_fl.sh --check    first checksum + self-test + golden check of the six bundles (~10 min), then start
 # The robot PC checks the model name on every trial, so a wrong server cannot be run by mistake.
 # Env: MODELS (default /mnt/data/yurui/models/peel3), OPENPI_DIR (default $HOME/openpi_wine, OpenPI 15a9616 + deploy.patch),
-#      GPUS (six GPU numbers, e.g. "0 0 0 1 1 1"; default: each GPU takes as many servers as it has 14 GB free, the GPU
+#      GPUS (six GPU numbers, e.g. "1 1 1 1 1 1"; default: each GPU takes as many servers as it has MB_PER free, the GPU
 #      with most free memory first; serve_cf.sh put three servers on one GPU with >= 40 GB free).
 set -euo pipefail
 FR3=$(cd "$(dirname "$0")/../.." && pwd)
@@ -14,6 +14,11 @@ source "$FR3/fr3_train/peel3/fl_models.sh"
 MODELS=${MODELS:-/mnt/data/yurui/models/peel3}
 OPENPI_DIR=${OPENPI_DIR:-$HOME/openpi_wine}
 LOG=${LOG:-$HOME/peel3fl_server_logs}
+# 2026-12-21: GPU memory per server, measured (one A bundle, warm-up + 10 inferences): default BFC allocator 8.8 GB
+# (6.7 GB in use, pool grown by doubling to 8 GiB), platform allocator 7.2 GB. Six servers fit one 48 GB card
+# (RTX A6000, 48.7 GB free) only with the platform allocator; on the robot it cost 4 ms per inference (148 vs 144 ms).
+XLA_ALLOC=${XLA_ALLOC:-platform}
+MB_PER=${MB_PER:-$([ "$XLA_ALLOC" = platform ] && echo 7500 || echo 9000)}
 L=("${FL_LETTERS[@]}")
 for m in "${L[@]}"; do
   [ -f "$MODELS/${BUNDLE[$m]}/BUNDLE.json" ] && [ -d "$MODELS/${BUNDLE[$m]}/params/" ] \
@@ -69,16 +74,16 @@ if [ -z "${GPUS:-}" ]; then
   GPUS=""
   for row in "${FREE[@]}"; do
     idx=${row%%,*}; fr=${row##*,}; fr=${fr// /}
-    for _ in $(seq 1 $(( fr / 14000 ))); do GPUS="$GPUS $idx"; done
+    for _ in $(seq 1 $(( fr / MB_PER ))); do GPUS="$GPUS $idx"; done
   done
 fi
 read -r -a G <<< "$GPUS"
-[ ${#G[@]} -ge ${#L[@]} ] || { echo "GPU 显存不够放 ${#L[@]} 个服务（每个约 14 GB，现在只放得下 ${#G[@]} 个）。关掉别的 GPU 程序，或用 GPUS=\"0 0 0 1 1 1\" 指定。" >&2; exit 2; }
+[ ${#G[@]} -ge ${#L[@]} ] || { echo "GPU 显存不够放 ${#L[@]} 个服务（每个约 $((MB_PER / 1000)) GB，现在只放得下 ${#G[@]} 个）。关掉别的 GPU 程序，或用 GPUS=\"1 1 1 1 1 1\" 指定。" >&2; exit 2; }
 mkdir -p "$LOG"
 for i in "${!L[@]}"; do
   m=${L[$i]}; port=${FL_PORT[$m]}
   : > "$LOG/$m.log"
-  cmd="CUDA_VISIBLE_DEVICES=${G[$i]} PORT=$port OPENPI_DIR=$OPENPI_DIR $FR3/fr3_pi05/remote/start_checkpoint.sh peel_force $MODELS/${BUNDLE[$m]} 2>&1 | tee $LOG/$m.log"
+  cmd="XLA_PYTHON_CLIENT_ALLOCATOR=$XLA_ALLOC CUDA_VISIBLE_DEVICES=${G[$i]} PORT=$port OPENPI_DIR=$OPENPI_DIR $FR3/fr3_pi05/remote/start_checkpoint.sh peel_force $MODELS/${BUNDLE[$m]} 2>&1 | tee $LOG/$m.log"
   if [ $i -eq 0 ]; then tmux new-session -d -s peel3fl -n $m; else tmux new-window -t peel3fl -n $m; fi
   tmux send-keys -t peel3fl:$m "$cmd" Enter
   echo "启动 $m：${BUNDLE[$m]}，端口 $port，GPU ${G[$i]}"
