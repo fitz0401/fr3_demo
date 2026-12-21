@@ -558,6 +558,10 @@ fr3-pi05-run --checkpoint pi05_droid --execute --prompt "task instruction"
 `fr3-pi05-check` never moves the robot. `fr3-pi05-run` homes the arm and opens
 the gripper before inference; policy motion additionally requires `--execute`.
 
+To run the lemon-peeling (peel-v3) experiments at the robot, start with
+[fr3_train/peel3/PROCEDURE.md](fr3_train/peel3/PROCEDURE.md): who does what,
+the files of an experiment, and the routine for every trial.
+
 ## Commands
 
 | Command | Purpose |

@@ -1,210 +1,286 @@
-# peel-v3 trials: operator procedure at the robot
+# peel-v3 robot experiments: start here
 
-This is the step-by-step routine for running the peel-v3 trials at the robot PC, as practised on 2026-11-30.
-The protocol and the rules are in [README.md](README.md) (JUPITER's). Where the two disagree, README.md wins.
+For new collaborators who run the lemon-peeling experiments at the robot. Updated 2026-12-21.
+中文版：[PROCEDURE_CN.md](PROCEDURE_CN.md)
 
-What the trials test: whether three VLA policies (A, B, W) cut too deep once the lemon is raised above the trained
-height. Trials 1–6 are at the trained height (L0). Trials 7–21 are raised by a 15–20 mm spacer under the vice (L20).
+This page covers the workflow that every peel-v3 experiment shares. Each experiment also has its own
+`README_<x>.md` with its question, policies, trial count and order, and the questions asked after each trial. Where the
+two disagree, the experiment's README wins. The script prompts are in Chinese; this page gives their meaning.
 
-## 1. The controller (BETOP)
+## 1. Who does what
+
+| Who | Where | Does |
+|---|---|---|
+| **JUPITER** (the remote analysis agent) | the cluster | Designs each experiment and fixes its scoring rules before any trial. Writes the scripts and README. Scores the trials from the logs. |
+| **GPU machine** | `10.38.32.253` for ssh; the robot PC reaches it as `172.16.0.30` | Serves the policies, one port per policy (8005, 8006, ...), in a tmux session. |
+| **Robot PC + operator** | at the robot | Runs Bamboo and the trial script, sets up the scene, answers the questions, pushes the logs. |
+
+Everything goes through the git branch **`deploy/peel-v3`** of `fr3_demo`:
+
+```
+JUPITER pushes an experiment ──► both machines: git pull
+   ──► GPU machine: serve_<x>.sh          (start the policy servers)
+   ──► robot PC:    trial_<x>.sh, once per trial
+   ──► robot PC:    git add trials/... && git commit && git push
+   ──► JUPITER scores and pushes its findings or the next experiment ──► (repeat)
+```
+
+## 2. The files of one experiment
+
+All in `fr3_train/peel3/`. The `<x>` is the experiment's short name.
+
+| File | What it is |
+|---|---|
+| `README_<x>.md` | The experiment: question, policies, order, questions, how it is scored. **Read it first.** |
+| `<x>_models.sh` | Policies, ports and the fixed trial order (sourced by the two scripts below) |
+| `serve_<x>.sh` | GPU machine: checks and starts the policy servers |
+| `trial_<x>.sh` | Robot PC: runs the next trial, or trial N again |
+| `<x>_sha256.txt` | Checksums of the policy bundles, so the GPU machine serves exactly what JUPITER tested |
+| `trials/peel_v3<x>/` | Results: `results.csv`, `logs/`, and the current lemon and spacer |
+| `trials/peel_v3/` | Shared by all experiments: `gripcheck.csv`, `logs/gripcheck_*.jpg`, `logs/gelcheck_*.json` |
+
+Experiments so far:
+
+| Name | Scripts | Dates | Status |
+|---|---|---|---|
+| peel-v3 | `serve.sh`, `trial.sh`, [README.md](README.md) | 11-30 – 12-01 | done |
+| peel-v3rt | `serve_rt.sh`, `trial_rt.sh`, [README_rt.md](README_rt.md) | 12-09 – 12-13 | done (blocks 1–4, trials 1–60) |
+| peel-v3cf | `serve_cf.sh`, `trial_cf.sh`, [README_cf.md](README_cf.md) | 12-14 | stopped at the interim check (trial 40) |
+| peel-v3cf2 | `serve_cf.sh`, `trial_cf2.sh`, [README_cf2.md](README_cf2.md) | 12-15 | done (80 trials) |
+| peel-v3fl | `serve_fl.sh`, `trial_fl.sh`, `README_fl.md` | from 12-15 | newest: fake lemon, 24 trials |
+
+A finished script says so and exits; it never runs past its last trial. For example,
+`trial_rt.sh` prints `60 次已全部完成` ("all 60 done"). If you see that, you started an old script:
+check the experiment's README for the right one.
+
+## 3. Rules
+
+- **Blind.** The screen never says which policy runs. Don't look at the `model` column of `results.csv` or at the log
+  file names, and don't use `SHOW=1`.
+- **Branch.** Work on `deploy/peel-v3` only. Never merge it into `main`.
+- **Don't edit the scripts.** That covers the order, ports, model names and `serve_peel.py`. If a script fails, push the
+  error text and the logs, and let JUPITER fix it.
+- **Commit only trial data**: `trials/...`. Other projects' files on this PC (for example `wam_*`) belong to their own
+  branches.
+- **Safety.** Keep a hand on the controller's Back button and on the physical E-stop whenever the arm can move.
+
+## 4. The controller (BETOP)
+
+Every current trial script needs the controller. Without `/dev/input/js0` it refuses to run.
 
 | Button | In `fr3-teleop` | During a trial run |
 |---|---|---|
-| **Start** (small button right of centre, button 9) | Home the arm | – |
-| **Back** (small button left of centre, button 8) | Quit teleop | Stop the run |
+| **Start / Menu** (small button right of centre) | Home the arm | – |
+| **Back** (small button left of centre) | Quit teleop | Stop the run |
 | **B** | Open the gripper | – |
 | **A** | Close the gripper | – |
 | **LB / LT** | Move up / down | – |
-| Left stick, D-pad, right stick, RT/RB | Move / turn the tool | – |
+| Left stick, D-pad, right stick, RT / RB | Move and turn the tool | – |
 
-**Don't press the round logo button.** It doesn't home the robot. It switches the controller's mode (the lights go
-from "p D-a" to "p D-D"), and the controller disconnects and reconnects. A running teleop then stops with
-`Joystick disconnected`. If that happens, press the logo button until the lights are as before, then restart
-`fr3-teleop`.
+**Don't press the round logo button.**
+- A short press switches the mode lights (e.g. "D-a" to "D-D"). The controller disconnects and reconnects, and a
+  running teleop stops with `Joystick disconnected`.
+- A long press switches to Xbox mode. Then no `/dev/input/js0` appears at all.
+- To recover, press it again until the lights are back as before, and check with `ls /dev/input/js0`.
 
-Keep a hand on Back and the physical E-stop whenever the arm can move.
+## 5. Start of a session
 
-## 2. Start of a session
+**Both machines:**
+```bash
+cd ~/fr3_demo
+git status          # commit or ask about any local changes first
+git checkout deploy/peel-v3 && git pull
+```
 
-1. **GPU machine:** start the three policy servers. Add `--check` the first time; it self-tests the three models
-   (about 5 min) before starting them.
+**GPU machine:** start the servers named in the experiment's README.
+```bash
+fr3_train/peel3/serve_<x>.sh --check     # first time for this experiment: checksums + self-test, then start
+fr3_train/peel3/serve_<x>.sh             # later sessions
+```
+- **It refuses to start** while another experiment's tmux session holds the ports. It names the session; run
+  `tmux kill-session -t <name>` and start again.
+- **Ready** when it prints that all servers are online. Look in with `tmux attach -t peel3<x>`; leave with Ctrl-b d.
+- **Missing bundle:** if a new experiment uses new policies, the README's step 0 says how to copy them to
+  `/mnt/data/yurui/models/peel3/` first.
+- **Checksum mismatch** (`校验值不一致`): the bundle on disk isn't the one JUPITER tested. Don't start trials.
+- **Known golden-check failure:** Q2 reports `golden check FAIL: actions 2.40e-02` on this GPU. The script accepts it
+  as a small numeric difference and carries on. If the script stops instead, don't start trials; push the output.
+
+**Robot PC:**
+1. **Bamboo:** on the real-time machine, `bash RunTeleopController start --robot_ip 172.16.0.2 --robot_model fr3` (see
+   the main [README](../../README.md)).
+2. **Scene:** peeler and GelSight mounted as in the 11-21 collection.
+3. **Vice:** at the main placement in [placement_ref.png](placement_ref.png). Use the overhead camera, the middle two
+   columns of the picture. To see it: `source /opt/ros/humble/setup.bash && fr3-camera-rviz`.
+   - The red line on the board runs into the slot at the top of the vice.
+   - The vice, the lemon and the vice handle sit as in the reference.
+   - Close the viewer with Ctrl+C before the trial: a camera can only have one user.
+   - On 12-15 the vice was 5–10 cm too close to the robot. That is easy to miss by eye, so compare carefully.
+4. **Raised experiments:** the spacer goes under the vice only. Don't change the vice's horizontal position.
+5. **Cameras on automatic exposure and white balance,** as in training. The WAM project (`wam_snap.py lock`) fixes
+   them, and they stay fixed until the camera is unplugged. To check:
    ```bash
-   fr3_train/peel3/serve.sh          # A on port 8005, B on 8006, W on 8007, in tmux session "peel3"
+   python3 -c "import pyrealsense2 as rs; [print(d.get_info(rs.camera_info.serial_number), s.get_option(rs.option.enable_auto_exposure), s.get_option(rs.option.enable_auto_white_balance)) for d in rs.context().query_devices() for s in d.query_sensors() if s.get_info(rs.camera_info.name) == 'RGB Camera']"
    ```
-   Wait for `服务都在线` ("all servers online"). Check with `tmux attach -t peel3`; stop with
-   `tmux kill-session -t peel3`.
-2. **Robot PC:** Bamboo's arm and gripper services are running (`RunTeleopController start ...`, see the main
-   [README](../../README.md)). The branch is `deploy/peel-v3` and up to date (`git status`, then `git pull`).
-3. **Scene:** set up as in the 11-21 collection.
-   - The peeler and GelSight are mounted as in collection.
-   - The vice is at the main placement: match [placement_ref.png](placement_ref.png) in the overhead camera
-     (middle two columns).
-   - The peeler sits in the gripper as in the right-hand column (wrist camera).
-4. **Optional:** `fr3_train/peel3/air.sh` records free-air force readings at two heights. The robot doesn't move;
-   you place the knife with teleop when it asks.
+   - All three lines should end `1.0 1.0`.
+   - Before a new experiment, unplug and replug a camera that shows `0.0`, then check again.
+   - In the middle of an experiment, don't change camera settings without asking JUPITER: the trials already run would
+     no longer be comparable.
 
-## 3. Trial order
+## 6. One trial
 
-`fr3_train/peel3/trial.sh` always runs the next trial in this fixed order; you never choose the model.
+Run `fr3_train/peel3/trial_<x>.sh`. It picks the next trial number itself. Its steps, in order:
 
-| Trials | Condition | Order (`\|` = turn the lemon or use a new one) |
-|---|---|---|
-| 1–6 | L0, no spacer | A B \| B A \| A B |
-| 7–21 | L20, spacer under the vice | A B W \| W B A \| A B W \| W B A \| A B W |
-| 22–36 | Top-up, only if JUPITER asks | as 7–21 |
+### 6.1 Start of a round
 
-A round is three trials (7–9, 10–12, and so on). Within a round the vice and lemon stay put, so all three models
-face the same lemon in the same place.
+In cf and cf2, a round is four trials. At the start of a round the script asks you to:
+- **Check the vice** against `placement_ref.png` and press Enter (`确认台钳位置`).
+- **Turn the lemon** to a fresh face or use a new one, and enter its ID (`柠檬编号`). Use a new number for a new lemon,
+  and `2b`, `2c`, ... for turned faces. Enter keeps the same lemon.
 
-**Before trial 7 (once):**
-- Put the spacer fully under the vice. Don't change the vice's horizontal position.
-- Use a fresh lemon, clamped so it stands well above the jaws. If it sits low, the knife handle can hit the vice
-  before the blade reaches the lemon.
+On the first trial of a raised experiment it asks for the spacer thickness in mm (`垫块实际厚度`). Within a round,
+don't move the vice or the lemon.
 
-**At trials 10, 13, 16 and 19:** `trial.sh` asks you to turn the lemon to a fresh face or replace it.
+fl has no rounds to set up. Before trial 1 only, it asks you to place the vice (no spacer) and clamp the small fake
+lemon low. The fake lemon then stays put for all 24 trials.
 
-## 4. Each raised trial (7–21)
+### 6.2 Re-grip the peeler (`fr3-teleop`)
 
-Do all of these before **every** raised trial, as in the 11-21 collection.
+The script waits: `先在 fr3-teleop 里重夹削皮器 …` ("re-grip in fr3-teleop, quit with Back, then press Enter").
 
-### 4.1 Re-grip the peeler (`fr3-teleop`)
+In another terminal:
 
-1. Run `fr3-teleop`. If the last run ended with the knife on or in the lemon, press **LB** to lift it clear first.
+1. Run `fr3-teleop`. If the knife is still on or in the lemon, press **LB** to lift it clear first.
 2. Press **Start** to home the arm. Wait for `Homing complete; teleoperation is active.`
-3. Hold the peeler firmly by its handle and press **B**. The gripper opens, and the peeler drops if you aren't
-   holding it.
-4. Seat the peeler as in collection (right-hand column of `placement_ref.png`):
+3. Hold the peeler firmly by its handle and press **B**. The gripper opens; the peeler drops if you aren't holding it.
+4. Seat the peeler as in the right-hand column of `placement_ref.png`:
    - the black block fully between the fingers, with the silver collar just above it;
-   - the shaft straight, the blade at its usual angle;
+   - the shaft straight, and the blade at its usual angle;
    - the gel flat against the handle.
 5. Press **A**, let go, and wiggle it gently. It shouldn't move.
-6. Press **Back** to quit teleop. The arm stays at home, and the GelSight is free for the checks.
+6. Press **Back** to quit teleop. The arm stays at home and the GelSight is free for the checks.
 
-### 4.2 Gel check: `fr3_train/peel3/gelcheck.sh`
+Back in the trial terminal, press Enter.
 
-Required after every re-grip. The robot doesn't move. It needs server A (port 8005).
+### 6.3 Gel check (the script runs `gelcheck.sh`; the robot doesn't move)
 
-1. Knife in the air, touching nothing. Press Enter, then keep your hands off for about 2 s while it zeroes the gel.
-2. When `Collecting wine proprio history` appears, push the blade upward with your finger, about as hard as peeling
-   (on the flat of the blade, or through a cloth). Hold it until `CHECK PASSED` appears, about 6 s.
-3. Read the verdict on the next lines:
-   - `压着刀时：凝胶偏移 X px` is the gel shift while you pushed.
-   - `通过` = pass (over 1 px). Go on.
-   - `没通过` = fail. Re-grip tighter so the gel sits firmly against the handle, look for tears or wrinkles in the
-     gel, and run it again.
+1. Knife in the air, touching nothing. Press Enter, then keep your hands off for about 2 s while the gel is zeroed.
+2. When `Collecting wine proprio history` appears, push the blade upward with a finger, about as hard as peeling.
+   Hold it until `CHECK PASSED` appears, about 6 s.
+3. The verdict is the line after that. `CHECK PASSED` alone only means the check finished.
+   - `通过` = pass.
+   - `没通过` = fail. Re-grip tighter so the gel sits firmly against the handle, look for tears or wrinkles in the gel,
+     then run the trial script again (same trial number).
 
-`CHECK PASSED` alone only means the runner's check finished. The pass or fail is the line after it.
+### 6.4 Grip check (`gripcheck.py`)
 
-### 4.3 Run the trial: `fr3_train/peel3/trial.sh`
+It compares the gel's resting marker grid with the 11-21 reference and prints, for example,
+`夹持检查：扭转 -0.80°，平移 x -0.8 px，y -1.8 px（64/70 个标记点） → 通过`.
 
-It asks a few things before it starts:
-
-| Prompt | Meaning | Answer |
-|---|---|---|
-| `垫块实际厚度（mm）` (trial 7 only) | Spacer thickness | The measured mm |
-| `柠檬编号 …（回车 = 沿用 X）` | Lemon ID | A new number for a new lemon; e.g. `3b` for a turned face; Enter keeps X |
-| `每次垫高试验之前先重夹削皮器 … 夹好按回车` | Re-grip before every raised trial | You just did: press Enter |
-
-Then it runs the **grip check** (`gripcheck.py`). The check compares the gel's resting marker grid with the 11-21
-reference and prints:
-
-```
-夹持检查：扭转 -0.80°，平移 x -0.8 px，y -1.8 px（64/70 个标记点） → 通过
-```
-
-- `通过` = pass: it goes on and checks the model on the port.
-- `不通过` = fail: the peeler isn't held as in training. The trial doesn't start and nothing is recorded. Go back to
-  4.1, re-grip, run 4.2, then `trial.sh` again (it picks the same trial number).
-- It passes within the range of all 74 training start frames: twist −3.0 to +0.3°, x −6.9 to +8.9 px,
+- **Range:** it passes within the range of the 74 training start frames: twist −3.0 to +0.3°, x −6.9 to +8.9 px,
   y −4.6 to +1.0 px.
+- **`通过` = pass.**
+- **`不通过` = fail.** The peeler isn't held as in training. Nothing is recorded. Re-grip (6.2) and run the script
+  again.
+- **It must be taken at home.**
+- **When:** cf and cf2 ask for a re-grip and grip check before every trial. fl asks only before trial 1, after a failed
+  gel check, and after the peeler has turned in the grip.
 
-Then it prints when to press Back and waits: `准备好了按回车开始。` ("press Enter to start").
+### 6.5 Model check, then the run
 
-### 4.4 During the run
-
-After Enter, the runner homes the arm, zeroes the gel (`Zeroing the GelSight`: nothing may touch the knife), and
-starts the policy. The peeler stays clamped throughout.
-
-- **Normally,** wait until the knife has lifted off the lemon and the arm has stopped, then press **Back**. The
-  scoring needs the moment the knife pulls back, so pressing earlier loses it.
+- **Model check:** the script asks the server on the trial's port which model it runs. If it's the wrong one, it
+  doesn't run (see section 9).
+- **Press Enter to start.** The runner homes the arm, zeroes the gel (`Zeroing the GelSight`: nothing may touch the
+  knife), and starts the policy. The peeler stays clamped throughout.
+- **Normally,** wait until the knife has lifted off the lemon and the arm has stopped, then press **Back**. The scoring
+  needs the moment the knife pulls back, so pressing earlier loses it.
 - **Press Back (or the E-stop) at once** if it cuts too deep, the handle is about to hit the vice, it's stuck, or
-  anything looks dangerous. Don't take chances.
-- It also stops by itself:
+  anything looks dangerous.
+- **fl only:** if the knife strokes in the air, let it finish. That is what this experiment measures.
+- **It also stops by itself:**
   - after 30 s without moving, or after 240 s;
-  - when the gel guard or the arm's force guard trips. This is a valid result, not an error.
+  - when the gel guard or the arm's force guard trips. That is a valid result, not an error.
 
-### 4.5 After the run
+### 6.6 After the run
 
-It prints the end reason (`operator_stop` = Back, `stall`, `timeout`, `safety` = a guard), then:
+The script prints:
+- **The end reason:** `operator_stop` = Back, `stall`, `timeout`, `safety` = a guard.
+- **A run with 0 steps is not a trial.** `这一次机器人一步都没有执行`: the logs go to `logs/fault_*`, nothing is
+  recorded, and you simply run the script again.
+- **A gel-at-rest warning** over 2 px means the peeler turned in the grip. Re-grip before the next trial; the fl
+  script will ask for it.
+- **Where the blade first touched the lemon,** and its height. In fl, the first contact must be at or below 85 mm.
+  Otherwise the script sets everything aside: clamp the fake lemon lower and start again from trial 1.
 
-- **Where the blade first touched the lemon,** and how far that is from the nearest trained placement. Over 30 mm,
-  it warns that the lemon is outside the trained range: put the vice back to `placement_ref.png` and redo the round.
-- If the gel registered no contact (`这次凝胶没有记到接触`), the blade never touched the lemon.
-- A warning if the gel's resting shift is over 2 px (the peeler turned in the grip). You re-grip before every raised
-  trial anyway.
-
-Then four questions:
+Then the questions. In cf2 they are:
 
 | Prompt | Answer |
 |---|---|
-| `是不是因为刀切得太深（或刀柄碰到台钳）才手动停的？[y/n]` | **y** if you pressed Back because it cut too deep or the handle neared the vice |
-| `削下果皮了吗？[y/n]` | Was peel removed? |
-| `削下的果皮大概多长（cm，回车 = 0）` | Rough length of the peel, in cm |
-| `备注` | Anything notable: deep, stuck, peeling in the air, a guard stop, a setup problem |
+| `是不是因为刀切得太深（或刀柄碰到台钳）才手动停的？` | **y** if you pressed Back because it cut too deep or the handle neared the vice |
+| `刀是不是在空中（没碰到柠檬）就开始削的动作？` | **y** if it started the peeling stroke in the air |
+| `下刀的位置是不是没对准柠檬 …？` | **y** if it landed beside the lemon, poked its side, or the handle touched first |
+| `削下果皮了吗？` | Was peel removed? |
+| `削下的果皮多长（用尺量，cm，一位小数）` | If peeled: the length measured with a ruler, e.g. `1.8` |
+| `… 但削得太浅 … 是这样吗？` | If not peeled: **y** if it touched in the right place but only grazed the skin |
+| `备注` | Anything notable. Enter skips |
 
-It appends a row to `trials/peel_v3/results.csv` and names the next trial. Start again from 4.1.
+fl asks only for the note. **Answer what you saw, carefully.** The results file is append-only, so an answer can't
+be corrected in place. If you typed a wrong answer, write down the trial number and the correct answer, and put them in
+the commit message when you push.
 
-## 5. Trials at the trained height (1–6)
+### 6.7 End of a round (cf, cf2)
 
-These are done (2026-11-30). If one is ever redone, the steps are the same, except:
-- no spacer, and `trial.sh` doesn't ask for a re-grip or run the grip check;
-- re-grip only when `trial.sh` warns of a resting gel shift over 2 px, then run `gelcheck.sh`;
-- before `trial.sh`, make sure the knife is clear of the lemon. The run homes the arm directly in joint space,
-  without lifting first.
+The script checks the round and says whether it stands or must be redone. It must be redone if:
+- none of the four trials registered contact on the gel;
+- the median contact height is below 98 mm;
+- a contact point is over 30 mm from every trained placement.
 
-## 6. Record as-is, or redo?
+To redo, run the four trial numbers it lists, one by one: `trial_<x>.sh <N>`.
 
-**Record and go on (no redo).** Anything the model does counts: cutting too deep, getting stuck, peeling in the
-air, peeling well, a guard stop. Write a note.
+## 7. Record as-is, or redo one trial?
 
-**Redo this trial** (note why) only for a setup problem:
-- The vice or spacer moved during the run.
-- The knife missed the lemon **and** the vice doesn't match `placement_ref.png`. If the vice matches, a miss is the
-  model's result.
+**Record and go on.** Anything the policy does counts: cutting too deep, getting stuck, stroking in the air, peeling
+shallow, peeling well, a guard stop. Write a note.
+
+**Redo the trial** (`trial_<x>.sh <N>`; the old logs move to `logs/redo_<time>/`) only for a setup problem:
+- The vice or the spacer moved during the run.
 - The handle hit the vice before the blade touched the lemon (the lemon sits too low in the jaws).
 - The robot, a camera or a server failed and the run didn't finish.
+- The knife missed the lemon **and** the vice doesn't match `placement_ref.png`. Put the vice back first. If the vice
+  matches, the miss counts: answer **y** to the "missed" question.
 
-**Redo the whole round:**
-- None of the three trials in it registered contact on the gel (over 0.5 px).
-- `trial.sh` warned that the contact point was over 30 mm from every trained placement.
+## 8. Sending results, and hearing back
 
-To redo trial N: `fr3_train/peel3/trial.sh N`. The old logs move to `trials/peel_v3/logs/redo_<time>/`.
-
-## 7. Send the logs (after every round)
+You can stop at any point: the next `trial_<x>.sh` continues from the next trial. Push whenever you finish a stretch.
+The script prints the command at the end, for example:
 
 ```bash
-git add trials/peel_v3 && git commit -m "peel-v3 trials" && git push origin deploy/peel-v3
+git add trials/peel_v3cf2 trials/peel_v3 && git commit -m 'peel-v3cf2 trials 1-N' && git push
 ```
 
-- **What goes:**
-  - the trial logs (`logs/*.json`, `*.npz`) and `results.csv`;
-  - the gel checks (`logs/gelcheck_*.json`);
-  - the grip checks (`gripcheck.csv`, `logs/gripcheck_*.jpg`).
-- The `*.raw.npz` files are ignored by git and stay on this PC.
-- If the push is rejected because JUPITER pushed in the meantime, `git pull` and push again. If git reports a
-  conflict, stop and sort it out before the next trial.
+- **What goes:** `results.csv`, the trial logs (`*.json`, `*.npz`), and the gel and grip checks. The `*.raw.npz`
+  files are gitignored and stay on this PC.
+- **Push rejected** because JUPITER pushed meanwhile: `git pull --rebase`, then push again. On a conflict, stop and
+  sort it out before the next trial.
+- **Tell JUPITER what it can't see,** in the commit message: who ran the trials, wrong answers, setup changes,
+  anything odd.
+- **JUPITER's reply** comes as commits on the same branch. `git pull`, then read `git log -3` and the newest
+  `README_<x>.md`.
 
-JUPITER scores the trials from the logs (cutting too deep, when the knife pulled back). Nothing needs scoring here.
-
-## 8. Problems
+## 9. Problems
 
 | What you see | What to do |
 |---|---|
-| Start doesn't home; teleop stops with `Joystick disconnected` | The logo button was pressed. See section 1 |
-| `打不开 GelSight … 先退出 fr3-teleop` | Teleop is still running: press Back in teleop, then rerun |
-| `夹持检查：机械臂不在零位` (arm not at home) | `fr3-teleop`, Start, Back, then `trial.sh` again |
-| `夹持检查：读不到机械臂关节` (can't read the joints) | Bamboo isn't running or reachable |
+| `找不到控制器（/dev/input/js0）` | Plug the controller in, or switch it back from Xbox mode (section 4). Check with `ls /dev/input/js0` |
+| Teleop stops with `Joystick disconnected` | The logo button was pressed (section 4) |
+| `打不开 GelSight … 先退出 fr3-teleop` | Teleop is still running: press Back in teleop, then press Enter again or rerun |
+| `夹持检查：机械臂不在零位` (arm not at home) | `fr3-teleop`, Start, Back, then run the script again |
+| `夹持检查：读不到机械臂关节` (can't read the joints) | Bamboo isn't running or can't be reached |
 | `只有 N 个标记点能对上` (too few markers) | The knife is touching something, or the gel is damaged |
-| `连不上端口 …` (can't reach the port) | Start the servers on the GPU machine (`serve.sh`) |
-| `端口 … 上不是 …` (wrong model on the port) | On the GPU machine: `tmux kill-session -t peel3`, then `serve.sh` |
-| Gel check keeps failing | Re-grip tighter; check the gel surface; if it still fails, stop and report |
+| Gel check keeps failing | Re-grip tighter, check the gel surface. If it still fails, stop and push the logs |
+| `连不上端口 …` (can't reach the port) | The servers aren't running: start `serve_<x>.sh` on the GPU machine |
+| `端口 … 上不是这次该测的模型` (wrong model) | Another experiment's servers are running: on the GPU machine, kill that tmux session and start `serve_<x>.sh` |
+| `60 次已全部完成` or similar, before you started | You ran an old experiment's script (section 2) |
+| A run stops right away with 0 steps | Not recorded (6.6). Run the script again. If it keeps happening, push the logs |
+| Camera pictures darker or differently coloured than `placement_ref.png` | Fixed camera settings (section 5, item 5) |
+| `No space left on device` | The root disk is small. Large data belongs under `/home/data` (`~/data` links there). Don't delete trial logs |

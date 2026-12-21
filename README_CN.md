@@ -113,3 +113,8 @@ fr3-pi05-run --execute --prompt "xxx"
 ```
 
 `fr3-pi05-run` 会询问语言指令。更换 GPU checkpoint 后，机器人工作站的命令不变。
+
+## 9. 削柠檬真机实验（peel-v3）
+
+在机器人旁做削柠檬实验，从
+[fr3_train/peel3/PROCEDURE_CN.md](fr3_train/peel3/PROCEDURE_CN.md) 开始：分工、一个实验包括哪些文件、每次试验的流程。
