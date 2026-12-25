@@ -5,6 +5,7 @@
     python3 fr3_train/peel3/sw_tools.py contact <log base>   knife height (mm) at the first MEASURED gel reading above 0.5 px, or nothing
     python3 fr3_train/peel3/sw_tools.py inject  <log base>   knife height (mm) of the first injected inference, or nothing
     python3 fr3_train/peel3/sw_tools.py withheld <log base>  yes | no (was touch withheld, i.e. did the gel register contact)
+    python3 fr3_train/peel3/sw_tools.py droprows <results.csv> A B   remove the rows of trials A..B (a round or block that is run again)
 
 In a touch-override run (fr3_pi05/touch_override.py) the log's `tactile` events hold what the model was FED; the gel's
 own readings are in `touch_fed` (field `measured`). Everything here uses the measured gel.
@@ -84,8 +85,20 @@ def override_events(d):
     return {name: [e for e in ev if e["event"] == name] for name in ("touch_trigger", "touch_latch", "gel_contact", "touch_fed")}
 
 
+def drop_rows(path, first, last):
+    """Rewrite results.csv without the rows of trials first..last (the header and every other row are kept as written)."""
+    lines = open(path).read().splitlines()
+    keep = [lines[0]] + [ln for ln in lines[1:] if not (ln.split(",", 1)[0].isdigit() and first <= int(ln.split(",", 1)[0]) <= last)]
+    with open(path, "w") as f:
+        f.write("\n".join(keep) + "\n")
+    return len(lines) - len(keep)
+
+
 def main():
     cmd, base = sys.argv[1], sys.argv[2]
+    if cmd == "droprows":
+        drop_rows(base, int(sys.argv[3]), int(sys.argv[4]))
+        return
     base = base[:-5] if base.endswith(".json") else base
     d = json.load(open(base + ".json"))
     if cmd == "steps":

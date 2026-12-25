@@ -2,6 +2,8 @@
 
     python3 fr3_train/peel3/sw_order.py
 
+Stage LO (low real lemon, added 2026-12-25): six rounds of the six set-P policies, see draw_lo.
+
 Stages FL and IN are made of rounds in which each of their six policies runs once. Drawn with random.Random(20261225)
 under two rules: neighbouring trials (also across rounds of a stage, and across the two stages that share servers) are
 never two policies of the same training recipe, and over the rounds of a stage no policy sits twice in the same position.
@@ -65,7 +67,34 @@ def draw_wh(rng, rounds, previous):
             return out
 
 
+def draw_lo(rng, rounds):
+    """Rounds of the six set-P policies for the low real lemon (stage LO): plain and re-timed alternate inside a round;
+    the rounds start alternately with a re-timed and a plain policy, so the first trial on a new lemon is not always the
+    same recipe; over the six rounds every policy sits once in every position."""
+    plain, retimed = ["A", "C", "E"], ["P2", "Q2", "E2"]
+    while True:
+        out, used = [], {m: set() for m in plain + retimed}
+        for r in range(rounds):
+            for _attempt in range(2000):
+                a, b = plain[:], retimed[:]
+                rng.shuffle(a)
+                rng.shuffle(b)
+                first, second = (b, a) if r % 2 == 0 else (a, b)
+                perm = [m for pair in zip(first, second) for m in pair]
+                if all(i not in used[m] for i, m in enumerate(perm)):
+                    break
+            else:
+                break
+            for i, m in enumerate(perm):
+                used[m].add(i)
+            out.append(perm)
+        if len(out) == rounds:
+            return out
+
+
 def main():
+    lo = draw_lo(random.Random(20261227), 6)   # added 2026-12-25 with its own generator: the four orders below stay as first drawn
+    print("SW_ORDER_LO=(" + " ".join('"' + " ".join(r) + '"' for r in lo) + ")")
     rng = random.Random(20261225)
     fl = draw(rng, SET_D, 4)
     in1 = draw(rng, SET_D, 3, fl[-1][-1])

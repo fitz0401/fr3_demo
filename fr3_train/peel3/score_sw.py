@@ -1,4 +1,5 @@
-"""peel-v3 switch session peel-v3sw (2026-12-25): score the three experiments from the logs. No robot access, no judgement.
+"""peel-v3 switch session peel-v3sw (2026-12-25): score the four experiments from the logs. No robot access; the only
+operator judgement used is the strip of stage LO (peeled or not, its length), asked blind by trial_sw.sh.
 
     python3 fr3_train/peel3/score_sw.py [trials/peel_v3sw] [--ref trials/peel_v3fl]
     python3 fr3_train/peel3/score_sw.py --check-rule trials/peel_v3fl      the stroke rule on the 24 trials of 2026-12-21
@@ -7,18 +8,27 @@ Rules and predictions are those of README_sw.md section 4, written before any tr
   knife point = flange + 0.2 m along the flange z axis; contact = first MEASURED gel reading above 0.5 px (sw_tools);
   stroke = back-and-forth motion by the rule of sw_tools.stroke; it counts when it lasts at least 3 s.
 
-FL (trials 1-24, fake lemon, no override), as peel-v3fl:
+LO (trials 1-36, real lemon clamped low, no override; plain A C E and re-timed P2 Q2 E2, six rounds, one lemon each):
+  top of a lemon = median contact height of its round's trials that registered contact (the median of all LO contacts
+  for a round without any); air stroke = a stroke that starts at least 5 mm above that top; reached = the measured gel
+  went above 0.5 px; peeled and strip length = the operator's blind answers in results.csv.
+  Primary (the switch pays off): re-timed peels a strip more often than plain, one-sided Fisher p <= 0.05; in every seed
+  pair (P2 / A, Q2 / C, E2 / E) re-timed peels at least as often; and the mean strip length (0 when nothing came off) is
+  higher for re-timed.
+  Mechanism (as 12-21, now on a real lemon): plain makes more air strokes than re-timed, one-sided Fisher p <= 0.05; and
+  re-timed reaches the lemon more often than plain, one-sided Fisher p <= 0.05.
+FL (trials 82-105, fake lemon, no override), as peel-v3fl:
   top = median contact height of the FL trials that registered contact; air stroke = a stroke that starts at least 5 mm
   above the top. Primary: dropout (B, D) makes more air strokes than dropout + re-timed (S2, R2), one-sided Fisher
   p <= 0.05, and in both seed pairs (B / S2, D / R2) dropout makes at least as many.
-IN (trials 25-60, fake lemon, recorded contact touch fed from 210 mm on):
+IN (trials 37-54 and 106-123, fake lemon, recorded contact touch fed from 210 mm on):
   reference of a policy = the highest stroke onset of its own fake-lemon trials WITHOUT injection (B D S2 R2 T U: stage FL
   of this session; A C E P2 Q2 E2: the four trials of 2026-12-21, --ref); the top of the fake lemon if none of them has a
   stroke. Touch-started stroke = a stroke that starts after injection began, before any measured contact, at least 10 mm
   above the reference. A trial whose first injected inference was below 140 mm is listed but not counted.
   Primary: re-timed (P2, Q2, E2) shows more touch-started strokes than dropout (B, D), one-sided Fisher p <= 0.05, and
   re-timed shows at least 7 of 9.
-WH (trials 61-87, raised real lemon): 18 trials with touch withheld (free-air touch fed once the gel registers contact),
+WH (trials 55-81, raised real lemon): 18 trials with touch withheld (free-air touch fed once the gel registers contact),
   all six policies; 9 control trials of the re-timed policies with touch as measured.
   A trial "has a stroke" when it contains a stroke of at least 3 s. A trial "touched" when the blade reached the lemon:
   control = the measured gel went above 0.5 px; withheld = touch was actually withheld (the gel went above 0.2 px).
@@ -32,6 +42,7 @@ import csv
 import glob
 import math
 import os
+import re
 import statistics
 import sys
 
@@ -39,6 +50,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sw_tools  # noqa: E402
 
 MIN_STROKE_S, AIR_MM, TOUCH_MM, MIN_INJECT_Z = 3.0, 5.0, 10.0, 140.0
+LO_MAXTOP, LO_SLACK = 88.0, 3.0   # mm: sw_models.sh SW_MAXTOP_LO; a later contact this much above it is flagged
 GROUPS = {"dropout": ("B", "D"), "dropout + re-timed": ("S2", "R2"), "touch kept": ("T", "U"),
           "plain": ("A", "C", "E"), "re-timed": ("P2", "Q2", "E2")}
 GROUP_OF = {m: g for g, ms in GROUPS.items() for m in ms}
@@ -100,7 +112,7 @@ def score_fl(trials, plain_groups, title):
     for x in trials:
         x["air"] = bool(x["stroke"] and x["onset_z"] >= top + AIR_MM)
         above = None if x["onset_z"] is None else x["onset_z"] - top
-        print(f" {x['n']:2d} {x['model']:3s} {fmt(x['contact_z']):>9s} | {fmt(x['onset_z']):>7s} {fmt(above, '+.1f'):>7s} | {x['stroke_s']:5.1f} | {'AIR' if x['air'] else '-':3s} | {x['end']}")
+        print(f" {x['n']:3d} {x['model']:3s} {fmt(x['contact_z']):>9s} | {fmt(x['onset_z']):>7s} {fmt(above, '+.1f'):>7s} | {x['stroke_s']:5.1f} | {'AIR' if x['air'] else '-':3s} | {x['end']}")
     print("\nper policy: air strokes / trials")
     for m in sorted({x["model"] for x in trials}, key=lambda m: (list(GROUPS).index(GROUP_OF.get(m, "plain")), m)):
         a, n = count(trials, (m,), "air"); print(f"   {m:3s} {a} / {n}   ({GROUP_OF.get(m, '?')})")
@@ -114,6 +126,76 @@ def score_fl(trials, plain_groups, title):
         print("   seed pairs (" + hi + " >= " + lo + "): " + ", ".join(f"{m1}-{m2} {x} vs {y}" for m1, m2, x, y in pairs) + (" -> all" if ok_pairs else " -> NOT all"))
         print(f"   verdict: {'the prediction holds' if p <= 0.05 and ok_pairs else 'the prediction does NOT hold'}")
     return top
+
+
+def score_lo(trials):
+    print("LO: real lemon clamped low (no override); peeled / strip length are the operator's blind answers")
+    all_tops = [x["contact_z"] for x in trials if x["contact_z"] is not None]
+    if not all_tops:
+        print("  no trial registered contact: the lemon tops are unknown, air strokes cannot be scored")
+    rounds = sorted({(x["n"] - 1) // 6 + 1 for x in trials})
+    top_of, unverified = {}, []
+    for r in rounds:
+        zs = [x["contact_z"] for x in trials if (x["n"] - 1) // 6 + 1 == r and x["contact_z"] is not None]
+        top_of[r] = statistics.median(zs) if zs else (statistics.median(all_tops) if all_tops else None)
+        if not zs:
+            unverified.append(r)
+    print("  n  pol lemon | contact z   top | onset z  above top | stroke s | air | reached | peeled  cm | notes")
+    for x in trials:
+        row = x["row"]; r = (x["n"] - 1) // 6 + 1; top = top_of[r]
+        x["reached"] = x["contact_z"] is not None
+        x["air"] = bool(top is not None and x["stroke"] and x["onset_z"] >= top + AIR_MM)
+        x["peeled"] = str(row.get("peeled", "")).strip() == "1"
+        try:
+            x["len"] = float(row.get("peel_len_cm") or 0.0) if x["peeled"] else 0.0
+        except ValueError:
+            x["len"] = 0.0
+        x["high"] = x["contact_z"] is not None and x["contact_z"] > LO_MAXTOP + LO_SLACK
+        above = None if (x["onset_z"] is None or top is None) else x["onset_z"] - top
+        x["flags"] = [f for f in ("STOP_DEEP", "AIM_OFF", "SHALLOW") if f in row.get("note", "")]; flags = " ".join(x["flags"])
+        print(f" {x['n']:3d} {x['model']:3s} {row.get('lemon', '?'):5s} | {fmt(x['contact_z']):>7s}{'!' if x['high'] else ' '} {fmt(top):>6s} | {fmt(x['onset_z']):>7s} {fmt(above, '+.1f'):>7s} | "
+              f"{x['stroke_s']:5.1f} | {'AIR' if x['air'] else '-':3s} | {'yes' if x['reached'] else 'no':3s} | {'YES' if x['peeled'] else 'no':3s} {x['len']:5.1f} | {flags} {x['end']}")
+    if unverified:
+        print(f"  rounds without any contact (lemon height not verified by the logs; top = median of all LO contacts): {unverified}")
+    pl, rt = GROUPS["plain"], GROUPS["re-timed"]
+    print("\nper policy: peeled / trials, mean strip cm (0 when nothing came off), reached the lemon, air strokes")
+    for m in pl + rt:
+        rows = [x for x in trials if x["model"] == m]
+        if rows:
+            print(f"   {m:3s} {sum(x['peeled'] for x in rows)} / {len(rows)}   {sum(x['len'] for x in rows) / len(rows):4.1f} cm   reached {sum(x['reached'] for x in rows)} / {len(rows)}   "
+                  f"air {sum(x['air'] for x in rows)} / {len(rows)}   ({GROUP_OF[m]})")
+    for g, ms in (("plain", pl), ("re-timed", rt)):
+        rows = [x for x in trials if x["model"] in ms]
+        if rows:
+            print(f"   reported, operator's answers, {g} ({len(rows)} trials): " + ", ".join(f"{f} {sum(f in x['flags'] for x in rows)}" for f in ("STOP_DEEP", "AIM_OFF", "SHALLOW")))
+
+    def verdicts(rows, label):
+        a, n1 = count(rows, rt, "peeled"); b, n2 = count(rows, pl, "peeled")
+        if not (n1 and n2):
+            print(f"\n{label}: not scorable yet (needs plain and re-timed trials)"); return
+        p = fisher_greater(a, n1, b, n2)
+        pairs = [(m1, m2, count(rows, (m1,), "peeled"), count(rows, (m2,), "peeled")) for m1, m2 in zip(rt, pl)]
+        ok_pairs = all(x[1] == 0 or y[1] == 0 or x[0] * y[1] >= y[0] * x[1] for _, _, x, y in pairs)
+        la = sum(x["len"] for x in rows if x["model"] in rt) / n1; lb = sum(x["len"] for x in rows if x["model"] in pl) / n2
+        print(f"\n{label}")
+        print(f"primary (the switch pays off): re-timed peeled {a} / {n1} against plain {b} / {n2}, one-sided Fisher p = {p:.4f}   ({'p <= 0.05' if p <= 0.05 else 'p > 0.05'})")
+        print("   seed pairs (re-timed >= plain): " + ", ".join(f"{m1}-{m2} {x[0]}/{x[1]} vs {y[0]}/{y[1]}" for m1, m2, x, y in pairs) + (" -> all" if ok_pairs else " -> NOT all"))
+        print(f"   mean strip length: re-timed {la:.2f} cm, plain {lb:.2f} cm ({'higher' if la > lb else 'NOT higher'})")
+        print(f"   verdict: {'the prediction holds' if p <= 0.05 and ok_pairs and la > lb else 'the prediction does NOT hold'}")
+        a, n1 = count(rows, pl, "air"); b, n2 = count(rows, rt, "air"); p1 = fisher_greater(a, n1, b, n2)
+        c, _ = count(rows, rt, "reached"); d, _ = count(rows, pl, "reached"); p2 = fisher_greater(c, n2, d, n1)
+        print(f"mechanism: air strokes plain {a} / {n1} against re-timed {b} / {n2}, one-sided Fisher p = {p1:.4f}; "
+              f"reached the lemon re-timed {c} / {n2} against plain {d} / {n1}, p = {p2:.4f}")
+        print(f"   verdict: {'the prediction holds' if p1 <= 0.05 and p2 <= 0.05 else 'the prediction does NOT hold'}")
+        rr = [x for x in rows if x["reached"]]
+        for g, ms in (("plain", pl), ("re-timed", rt)):
+            a, n = count(rr, ms, "peeled")
+            if n: print(f"   reported, trials that reached the lemon only: {g} peeled {a} / {n}")
+
+    verdicts(trials, "all LO trials")
+    kept = [x for x in trials if not x["high"] and (x["n"] - 1) // 6 + 1 not in unverified]
+    if len(kept) != len(trials):
+        verdicts(kept, f"reported, sensitivity: without the {len(trials) - len(kept)} trials whose contact was above {LO_MAXTOP + LO_SLACK:.0f} mm or whose round has no contact")
 
 
 def references(trials, top):
@@ -136,7 +218,7 @@ def score_in(trials, ref):
         x["touch_started"] = bool(r and x["stroke"] and before_contact and after_trigger and x["onset_z"] >= r[0] + TOUCH_MM)
         delta = None if (r is None or x["onset_z"] is None) else x["onset_z"] - r[0]
         delay = None if (x["onset_t"] is None or x["trigger_t"] is None) else x["onset_t"] - x["trigger_t"]
-        print(f" {x['n']:2d} {x['model']:3s} {x['snippet']:6s} | {fmt(x['inject_z'], '.0f'):>5s}{'' if x['valid'] else ' LOW'} | "
+        print(f" {x['n']:3d} {x['model']:3s} {x['snippet']:6s} | {fmt(x['inject_z'], '.0f'):>5s}{'' if x['valid'] else ' LOW'} | "
               f"{fmt(r[0] if r else None):>6s} ({r[1] if r else 0}) | {fmt(x['onset_z']):>6s} {fmt(delta, '+.1f'):>7s} | {fmt(delay, '.2f'):>6s} {x['fed_before_onset']:2d} | "
               f"{fmt(x['contact_z']):>6s} | {'YES' if x['touch_started'] else 'no' if x['valid'] else 'not counted'}")
     good = [x for x in trials if x["valid"]]
@@ -164,7 +246,7 @@ def score_wh(trials):
         x["felt"] = x["mode"] is None
         x["touched"] = (x["contact_t"] is not None) if x["felt"] else x["held"]
         delay = None if (x["onset_t"] is None or x["touch_t"] is None) else x["onset_t"] - x["touch_t"]
-        print(f" {x['n']:2d} {x['model']:3s} {'control ' if x['felt'] else 'withheld'} | {fmt(x['touch_z']) if x['touched'] else 'NOT REACHED':>11s} | {x['stroke_s']:5.1f} {fmt(x['onset_z']):>7s} {fmt(delay, '+.2f'):>7s} | "
+        print(f" {x['n']:3d} {x['model']:3s} {'control ' if x['felt'] else 'withheld'} | {fmt(x['touch_z']) if x['touched'] else 'NOT REACHED':>11s} | {x['stroke_s']:5.1f} {fmt(x['onset_z']):>7s} {fmt(delay, '+.2f'):>7s} | "
               f"{fmt(x.get('press_mm')):>5s} | {x['end']}{' (' + x['error'][:60] + ')' if x['error'] else ''}")
     wh = [x for x in trials if not x["felt"]]; ct = [x for x in trials if x["felt"]]
     print("\nper policy: trials with a stroke of at least 3 s / trials   [the same among the trials that reached the lemon]")
@@ -203,13 +285,14 @@ def collect(root, stage=None, names=None):
     """Trials of `root` in order: from results.csv when it has the session's columns, else every numbered log."""
     out, path = [], os.path.join(root, "results.csv")
     rows = last_rows(path) if os.path.exists(path) else {}
-    for f in sorted(glob.glob(os.path.join(root, "logs", "[0-9][0-9]_*.json"))):
+    logs = [f for f in glob.glob(os.path.join(root, "logs", "[0-9]*_*.json")) if re.match(r"\d+_[A-Za-z0-9]+_", os.path.basename(f))]
+    for f in sorted(logs, key=lambda f: int(os.path.basename(f).split("_")[0])):
         n, model, tag = os.path.basename(f)[:-5].split("_")[:3]
         row = rows.get(int(n), {})
         st = row.get("stage", tag)
         if (stage and st != stage) or (names and model not in names) or not os.path.exists(f[:-5] + ".npz"):
             continue
-        out.append({"n": int(n), "model": model, "stage": st, "snippet": row.get("snippet", ""), **read(f[:-5])})
+        out.append({"n": int(n), "model": model, "stage": st, "snippet": row.get("snippet", ""), "row": row, **read(f[:-5])})
     return out
 
 
@@ -221,7 +304,10 @@ def main():
         return
     ref_root = args[args.index("--ref") + 1] if "--ref" in args else "trials/peel_v3fl"
     root = next((a for i, a in enumerate(args) if not a.startswith("--") and (i == 0 or args[i - 1] != "--ref")), "trials/peel_v3sw")
-    fl, inj, wh = (collect(root, s) for s in ("FL", "IN", "WH"))
+    lo, fl, inj, wh = (collect(root, s) for s in ("LO", "FL", "IN", "WH"))
+    if lo:
+        score_lo(lo)
+        print()
     top = score_fl(fl, ("dropout", "dropout + re-timed"), "FL: fake lemon, dropout recipes") if fl else None
     if fl and top is not None:
         a, n = count(fl, GROUPS["touch kept"], "air")
