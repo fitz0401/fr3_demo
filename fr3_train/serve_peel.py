@@ -48,6 +48,10 @@ Input contract (all keys required):
     observation/raw_force               (N, 15) float64   raw arm samples [bamboo time_sec, q (7), tau_J (7)],
                                                           covering at least the 64 ms before robot_timestamp
     observation/robot_timestamp         float             bamboo time_sec of the state sent as the current joints
+    observation/force_override          (24,) float       OPTIONAL (switch experiments, 2026-12-25): the force inputs to
+                                                          feed the model in place of the ones computed from raw_force
+                                                          (same layout: 4 bins x fx fy fz mx my mz). raw_force is still
+                                                          required and checked. Absent = normal operation.
     prompt                              str               must be "peel the lemon"
 
 Why the gripper is pinned: every training frame had gripper_position 0.12334802 (q01 = q99 in the norm stats), so the
@@ -100,6 +104,7 @@ pinned_gripper = peel_bundle.pinned_gripper
 bundle_absent_segments = peel_bundle.bundle_absent_segments
 bundle_absent_cameras = peel_bundle.bundle_absent_cameras
 SEGMENT_NAMES = peel_bundle.SEGMENT_NAMES
+FORCE_OVERRIDE_KEY = peel_bundle.FORCE_OVERRIDE_KEY
 
 LOG = logging.getLogger("pi05_peel")
 
@@ -296,9 +301,15 @@ class PeelPolicy:
                 f"current joint_position differs from the raw stream at robot_timestamp by {mismatch:.3f} rad: "
                 "send the time_sec of the same state as the current joints"
             )
-        obs["observation/force"] = feats["force"]
+        # Switch experiments (2026-12-25): the client may name the force inputs to feed (peel_bundle.select_force). The
+        # raw stream above was still required and checked; `window` stays "what the model saw", `measured_window` is
+        # what the arm measured.
+        fed, overridden = peel_bundle.select_force(feats["force"], obs.pop(FORCE_OVERRIDE_KEY, None))
+        obs["observation/force"] = fed
         info = {
-            "window": np.asarray(feats["window"], np.float32),
+            "window": fed.reshape(np.asarray(feats["window"]).shape).astype(np.float32),
+            "measured_window": np.asarray(feats["window"], np.float32),
+            "overridden": overridden,
             "valid_fraction": feats["valid_fraction"],
             "samples_in_window": feats["samples_in_window"],
             "staleness_ms": 1000.0 * feats["staleness_s"],
@@ -447,6 +458,39 @@ def self_test(policy) -> None:
             LOG.info(f"{name} declared absent: actions identical when its reading changes")
         else:
             LOG.info(f"{name} present: changing its reading moves the actions by up to {diff:.3g}")
+    # Force override (switch experiments, 2026-12-25): feeding back the measured force inputs must change nothing;
+    # feeding the inputs of another raw stream must give exactly the actions of that raw stream; the echo must say so.
+    plain_obs = example_observation()
+    measured = np.asarray(policy.prepare(plain_obs)[0]["observation/force"], np.float32)
+    same = example_observation()
+    same[FORCE_OVERRIDE_KEY] = measured
+    out_same = policy.infer(same, noise=noise)
+    if not np.array_equal(np.asarray(out_same["actions"]), np.asarray(base)) or not out_same["force"]["overridden"]:
+        raise RuntimeError("force override with the measured inputs changed the actions (or was not echoed)")
+    pushed = example_observation()
+    pushed[RAW_FORCE_KEY] = example_raw_force(tau=HOME_TAU + 3.0)
+    want = np.asarray(policy.prepare(pushed)[0]["observation/force"], np.float32)
+    real = np.asarray(policy.infer(pushed, noise=noise)["actions"])
+    told = example_observation()
+    told[FORCE_OVERRIDE_KEY] = want
+    out_told = policy.infer(told, noise=noise)
+    if not np.array_equal(np.asarray(out_told["actions"]), real):
+        raise RuntimeError("force override does not reproduce the actions of the raw stream it was taken from")
+    if not np.allclose(out_told["force"]["window"].reshape(-1), want) or \
+            not np.allclose(out_told["force"]["measured_window"].reshape(-1), measured):
+        raise RuntimeError("force override echo is wrong: `window` must be the fed inputs, `measured_window` the measured ones")
+    if policy.infer(example_observation(), noise=noise)["force"]["overridden"]:
+        raise RuntimeError("an observation without a force override was reported as overridden")
+    for name, bad in {"force override with 6 values": np.zeros(6), "force override not finite": np.full(FORCE_DIMS, np.nan)}.items():
+        obs = example_observation()
+        obs[FORCE_OVERRIDE_KEY] = bad
+        try:
+            policy.infer(obs)
+        except Exception as e:  # noqa: BLE001 - we only care that it refuses
+            LOG.info(f"{name} correctly rejected: {type(e).__name__}: {str(e)[:90]}")
+        else:
+            raise RuntimeError(f"A request with {name} was ACCEPTED")
+    LOG.info("force override OK: measured inputs change nothing, another stream's inputs reproduce its actions, echo correct")
     for key in CAMERA_SLOTS:
         changed = example_observation()
         changed[f"observation/{key}"] = np.random.default_rng(7).integers(0, 256, (180, 320, 3), dtype=np.uint8)

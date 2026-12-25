@@ -72,3 +72,23 @@ def pinned_gripper(checkpoint_dir: str, q01: np.ndarray, q99: np.ndarray) -> flo
         raise ValueError(f"held_gripper {value} lies outside the training range {q01[list(GRIPPER_DIMS)]} .. "
                          f"{q99[list(GRIPPER_DIMS)]}")
     return value
+
+
+# Switch experiments (peel-v3sw, 2026-12-25): an observation may carry the 24 force inputs the model is to be FED in
+# place of the ones computed from the raw arm stream (touch injection / touch withholding, fr3_pi05/touch_override.py).
+# The raw stream is still required and checked as always; the server echoes both what it measured and what it fed.
+FORCE_OVERRIDE_KEY = "observation/force_override"
+
+
+def select_force(measured: np.ndarray, override) -> tuple[np.ndarray, bool]:
+    """The force inputs fed to the model: `override` when the observation carries one, else `measured`.
+
+    `override` must be the same number of finite values as `measured` (4 bins x fx fy fz mx my mz, oldest bin first,
+    the layout of force_features.window_features()["force"] and of training's observation/force)."""
+    measured = np.asarray(measured, dtype=np.float32).reshape(-1)
+    if override is None:
+        return measured, False
+    fed = np.asarray(override, dtype=np.float32).reshape(-1)
+    if fed.shape != measured.shape or not np.all(np.isfinite(fed)):
+        raise ValueError(f"{FORCE_OVERRIDE_KEY} must be {measured.shape[0]} finite values, got shape {np.shape(override)}")
+    return fed, True

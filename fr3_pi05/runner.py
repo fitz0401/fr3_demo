@@ -37,6 +37,7 @@ from fr3_pi05.policy import (
 )
 from fr3_pi05.autoscore import AutoStop
 from fr3_pi05.raw_force import RawForceSampler
+from fr3_pi05.touch_override import MODES as TOUCH_OVERRIDE_MODES, TouchOverride, TouchSnippet
 from fr3_pi05.trials import RolloutLogger
 
 LOG = logging.getLogger("fr3_pi05")
@@ -338,6 +339,21 @@ def _parser() -> argparse.ArgumentParser:
         help="end the rollout without the operator: 'completed' once the gripper has been open --release-s after a "
         "pour, 'stall' when the arm has not moved for --stall-s, 'timeout' after --max-duration-s",
     )
+    parser.add_argument(
+        "--touch-override",
+        choices=TOUCH_OVERRIDE_MODES,
+        help="switch experiments (peel_force only, fr3_pi05/touch_override.py): 'inject' feeds a recorded contact touch "
+        "from --touch-trigger-z-mm on; 'withhold' keeps feeding free-air touch once the measured gel registers contact. "
+        "The gel guard and the contact limits keep reading the real signals",
+    )
+    parser.add_argument("--touch-snippet", type=Path, help="--touch-override inject: file of recorded touch (make_sw_touch.py)")
+    parser.add_argument("--touch-snippet-name", help="--touch-override inject: which recording of --touch-snippet")
+    parser.add_argument("--touch-trigger-z-mm", type=float, default=150.0,
+                        help="--touch-override inject: knife-point height at or below which injection starts")
+    parser.add_argument("--touch-latch-px", type=float, default=0.2,
+                        help="--touch-override withhold: measured gel shift that counts as contact (free air stays below 0.1)")
+    parser.add_argument("--touch-guard-s", type=float, default=0.5,
+                        help="--touch-override withhold: the held touch is at least this much older than the contact")
     parser.add_argument("--release-s", type=float, default=2.0, help="--auto-stop: open time after the pour")
     parser.add_argument("--stall-s", type=float, default=30.0, help="--auto-stop: no-motion time that ends a rollout")
     parser.add_argument("--max-duration-s", type=float, default=240.0, help="--auto-stop: rollout time limit")
@@ -382,6 +398,13 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
         args.no_gripper = True
         if args.gel is None and args.tactile_device is None and not args.offline:
             parser.error(f"{args.checkpoint} reads the GelSight: configure [gel] / [tactile] in config.toml")
+    if args.touch_override is not None:
+        if args.checkpoint not in TACTILE_CHECKPOINTS:
+            parser.error("--touch-override is only defined for the peel_force checkpoint")
+        if args.touch_override == "inject" and (args.touch_snippet is None or not args.touch_snippet_name):
+            parser.error("--touch-override inject needs --touch-snippet and --touch-snippet-name")
+        if args.touch_override == "withhold" and args.touch_snippet is not None:
+            parser.error("--touch-snippet is only used by --touch-override inject")
     if args.execute and args.check:
         parser.error("--check never executes; remove either --check or --execute")
     if args.offline and not args.check:
@@ -443,9 +466,11 @@ def _build_camera_observation(
     prompt: str,
     raw_force: tuple[np.ndarray, float] | None = None,
     tactile: np.ndarray | None = None,
+    force_override: np.ndarray | None = None,
 ) -> dict[str, Any]:
     """``raw_force`` = (raw arm samples [N, 15], time_sec of the state sent as the current joints), bc2f_force and
-    peel_force; ``tactile`` = the GelSight marker summary (4 values), peel_force only."""
+    peel_force; ``tactile`` = the GelSight marker summary (4 values), peel_force only; ``force_override`` = the force
+    inputs a switch experiment feeds instead of the measured ones (touch_override.py)."""
 
     exterior2 = frames.get("exterior_image_2_left")
     return build_droid_observation(
@@ -458,6 +483,7 @@ def _build_camera_observation(
         raw_force=None if raw_force is None else raw_force[0],
         robot_timestamp=None if raw_force is None else raw_force[1],
         tactile=tactile,
+        force_override=force_override,
     )
 
 
@@ -474,6 +500,55 @@ def _tactile_reader(gel_monitor: Any) -> Callable[[], np.ndarray]:
         return np.array([*reading.shift_px, reading.twist_rad, reading.spread], dtype=np.float32)
 
     return read
+
+
+def _gel_shift_reader(gel_monitor: Any) -> Callable[[], tuple[float, float] | None]:
+    """The measured gel marker shift for the switch experiments' contact bookkeeping; None while it is invalid."""
+
+    def read() -> tuple[float, float] | None:
+        reading = gel_monitor.latest()
+        return tuple(reading.shift_px) if reading.valid else None
+
+    return read
+
+
+def _touch_inputs(
+    tactile_reader: Callable[[], np.ndarray] | None,
+    touch_override: TouchOverride | None,
+    q: np.ndarray,
+) -> tuple[np.ndarray | None, np.ndarray | None]:
+    """(tactile, force override) of an observation taken at joints `q`: the measured GelSight summary and no override,
+    unless a switch experiment feeds another touch. The measured reading must be valid either way."""
+
+    if tactile_reader is None:
+        return None, None
+    measured = tactile_reader()
+    if touch_override is None:
+        return measured, None
+    return touch_override.feed(time.monotonic(), q, measured)
+
+
+def _submit(policy: InferenceWorker, observation: dict[str, Any], touch_override: TouchOverride | None) -> None:
+    if not policy.submit(observation) and touch_override is not None:
+        touch_override.cancel()
+
+
+def _build_touch_override(args: argparse.Namespace, metadata: dict[str, Any],
+                          event: Callable[..., None] | None) -> TouchOverride | None:
+    if getattr(args, "touch_override", None) is None:
+        return None
+    if metadata.get("force_override") is not True:
+        raise RuntimeError(
+            "This policy server cannot replace the force inputs (no force_override in its metadata): on the GPU "
+            "machine, git pull this branch and restart the servers with fr3_train/peel3/serve_sw.sh"
+        )
+    if metadata.get("absent_segments"):
+        raise RuntimeError(f"Touch override on a bundle that declares {metadata['absent_segments']} absent tests nothing")
+    snippet = None
+    if args.touch_override == "inject":
+        snippet = TouchSnippet.load(args.touch_snippet, args.touch_snippet_name)
+    return TouchOverride(args.touch_override, snippet=snippet, trigger_z_mm=args.touch_trigger_z_mm,
+                         latch_px=args.touch_latch_px, guard_s=args.touch_guard_s, event=event)
 
 
 def _raw_force_at(sampler: RawForceSampler | None, state: dict[str, Any]) -> tuple[np.ndarray, float] | None:
@@ -494,6 +569,7 @@ def _make_observation(
     history: ProprioHistory | None = None,
     raw_force_sampler: RawForceSampler | None = None,
     tactile_reader: Callable[[], np.ndarray] | None = None,
+    touch_override: TouchOverride | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any], np.ndarray, dict[str, Any]]:
     frames = cameras.snapshot(max_camera_age)
     state, q = _state(robot)
@@ -510,7 +586,7 @@ def _make_observation(
         observation_gripper,
         prompt,
         _raw_force_at(raw_force_sampler, state),
-        None if tactile_reader is None else tactile_reader(),
+        *_touch_inputs(tactile_reader, touch_override, q),
     )
     return observation, frames, q, state
 
@@ -703,6 +779,9 @@ def _log_inference(trial_log: RolloutLogger, result: InferenceResult) -> None:
             wrench_mean=np.round(window.mean(axis=0), 3).tolist(),
             valid_fraction=float(force.get("valid_fraction", float("nan"))),
             staleness_ms=round(float(force.get("staleness_ms", float("nan"))), 2),
+            # Switch experiments: `wrench_mean` is what the model was fed; this is what the arm measured.
+            **({"measured_wrench_mean": np.round(np.asarray(force["measured_window"], dtype=float).mean(axis=0), 3).tolist()}
+               if force.get("overridden") and "measured_window" in force else {}),
         )
     tactile = result.info.get("tactile")
     if isinstance(tactile, dict) and "tactile" in tactile:
@@ -832,6 +911,8 @@ def run(args: argparse.Namespace) -> int:
     gel_camera: Any | None = None
     gel_guard: Any | None = None
     tactile_reader: Callable[[], np.ndarray] | None = None
+    gel_shift: Callable[[], tuple[float, float] | None] | None = None
+    touch_override: TouchOverride | None = None
     stopped = threading.Event()
 
     def request_stop(*_: object) -> None:
@@ -895,6 +976,7 @@ def run(args: argparse.Namespace) -> int:
                 # The reference just taken (unloaded, tool still) is what training's tactile_deformation is relative
                 # to: the episode's first gel frame.
                 tactile_reader = _tactile_reader(gel_monitor)
+                gel_shift = _gel_shift_reader(gel_monitor)
                 print("GelSight marker summary feeds the policy (observation/tactile).")
         cameras = RealSensePair(
             args.external_camera_serial,
@@ -931,6 +1013,14 @@ def run(args: argparse.Namespace) -> int:
             print(f"Server metadata keys: {', '.join(sorted(policy.metadata))}")
         _validate_policy_contract(args.checkpoint, policy.metadata)
         _validate_prompt(prompt, policy.metadata)
+        # Switch experiments: what the policy is fed as touch (the guards above keep the measured signals).
+        touch_override = _build_touch_override(
+            args,
+            policy.metadata,
+            lambda name, **detail: trial_log.event(name, **detail) if trial_log is not None else None,
+        )
+        if touch_override is not None:
+            print(f"TOUCH OVERRIDE ON: {touch_override.describe()}. The gel guard still reads the real gel.")
         if args.trial_log is not None:
             trial_log = RolloutLogger(
                 args.trial_log,
@@ -941,6 +1031,7 @@ def run(args: argparse.Namespace) -> int:
                     "prompt": prompt,
                     "execute": bool(args.execute),
                     "max_joint_speed": args.max_joint_speed,
+                    "touch_override": None if touch_override is None else touch_override.describe(),
                     "auto_stop": {"release_s": args.release_s, "stall_s": args.stall_s,
                                   "max_duration_s": args.max_duration_s} if args.auto_stop else None,
                 },
@@ -976,15 +1067,18 @@ def run(args: argparse.Namespace) -> int:
             history_sampler.history if history_sampler is not None else None,
             raw_force_sampler,
             tactile_reader,
+            touch_override,
         )
         _validate_exterior2_contract(policy.metadata, observation)
-        policy.submit(observation)
+        _submit(policy, observation, touch_override)
         first = _wait_result(
             policy,
             history_sampler=history_sampler,
             robot=robot,
             gripper=gripper,
         )
+        if touch_override is not None:
+            touch_override.confirm(first.info)
         age = first.completed_at - first.requested_at
         if age > args.max_inference_age:
             raise RuntimeError(f"Initial inference was stale ({age:.2f}s > {args.max_inference_age:.2f}s)")
@@ -1083,6 +1177,8 @@ def run(args: argparse.Namespace) -> int:
                         f"Discarding stale inference ({inference_age:.2f}s > {args.max_inference_age:.2f}s)"
                     )
                 chunk_sequence += 1
+                if touch_override is not None:
+                    touch_override.confirm(result.info)
                 if trial_log is not None:
                     _log_inference(trial_log, result)
                 if args.debug_chunks:
@@ -1100,6 +1196,8 @@ def run(args: argparse.Namespace) -> int:
                     raw_force_sampler.check()
                 state, q = _state(robot)
                 gripper_position = gripper.position
+                if touch_override is not None and gel_shift is not None:
+                    touch_override.gel_sample(now, gel_shift(), q)
                 if pour_detector is not None:
                     pour_detector.update(q, gripper_position)
                 if trial_log is not None and pour_detector is not None:
@@ -1185,10 +1283,10 @@ def run(args: argparse.Namespace) -> int:
                                 observation_gripper,
                                 prompt,
                                 _raw_force_at(raw_force_sampler, state),
-                                None if tactile_reader is None else tactile_reader(),
+                                *_touch_inputs(tactile_reader, touch_override, q),
                             )
                             _validate_exterior2_contract(policy.metadata, observation)
-                            policy.submit(observation)
+                            _submit(policy, observation, touch_override)
                         if action_index >= args.open_loop_horizon:
                             action_chunk = next_chunk
                             next_chunk = None
@@ -1203,10 +1301,10 @@ def run(args: argparse.Namespace) -> int:
                             observation_gripper,
                             prompt,
                             _raw_force_at(raw_force_sampler, state),
-                            None if tactile_reader is None else tactile_reader(),
+                            *_touch_inputs(tactile_reader, touch_override, q),
                         )
                         _validate_exterior2_contract(policy.metadata, observation)
-                        policy.submit(observation)
+                        _submit(policy, observation, touch_override)
 
                 if rviz is not None:
                     rviz.publish(

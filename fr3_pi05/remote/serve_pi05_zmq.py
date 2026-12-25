@@ -318,6 +318,9 @@ def load_policy(
                 # Round 3: segments the bundle declares absent (e.g. force + tactile for the no-touch condition).
                 "absent_segments": list(getattr(policy, "absent_segments", ())),
                 "absent_cameras": list(getattr(policy, "absent_cameras", ())),
+                # Switch experiments (2026-12-25): this loader honours observation/force_override and echoes it. The
+                # runner refuses a touch-override run against a server that does not say so.
+                "force_override": hasattr(module, "FORCE_OVERRIDE_KEY"),
             }
         return policy, {
             **extra,

@@ -1,0 +1,8 @@
+# peel-v3sw (2026-12-25): combined sha256 of the deployment bundles of server set D, rule of serve_cf.sh --check
+# (find params assets force_model.json BUNDLE.json golden.npz -type f | LC_ALL=C sort | xargs sha256sum | sha256sum),
+# computed on JUPITER, where each bundle's golden check reproduces the training pipeline. One line per bundle:
+#   <bundle directory name> <sha256>
+# TO BE FILLED BY JUPITER before the session (serve_sw.sh D --check refuses a bundle without a line here):
+#   pi05_peel3_b_s0_9999  pi05_peel3_b_s1_9999  pi05_peel3_bt_s0_9999   (B / D / T, deployed 12-07)
+#   pi05_peel3_br2_s0_9999  pi05_peel3_br2_s1_9999  pi05_peel3_bt_s1_9999   (S2 / R2 / U, trained 12-19, jobs 3242649 / 3242655)
+# Server set P (A / P2 / Q2 / C / E / E2) is in cf_sha256.txt and fl_sha256.txt.
