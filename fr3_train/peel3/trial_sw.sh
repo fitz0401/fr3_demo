@@ -2,12 +2,12 @@
 # peel-v3 switch session peel-v3sw, robot PC (2026-12-25): run the next trial of the fixed order, or trial N again.
 #   fr3_train/peel3/trial_sw.sh            next trial (first number without a log)
 #   fr3_train/peel3/trial_sw.sh N          trial N again (the old log goes to logs/redo_<time>/)
-# 78 trials in three stages (sw_models.sh, README_sw.md):
+# 87 trials in three stages (sw_models.sh, README_sw.md):
 #   FL  1-24   fake lemon, low, no spacer, as peel-v3fl                         servers: set D
 #   IN  25-60  same fake lemon; from 210 mm on the policy is FED a recorded contact touch (blade in the air)
 #              25-42 servers: set D     43-60 servers: set P
-#   WH  61-78  real lemon on the 15 mm spacer; once the gel registers contact the policy is FED free-air touch
-#                                                                                servers: set P
+#   WH  61-87  real lemon on the 15 mm spacer; once the gel registers contact the policy is FED free-air touch
+#              (18 trials); in 9 control trials of the re-timed policies touch is left as measured    servers: set P
 # Per trial: gel check, server model check, the run (--execute --auto-stop --trial-log), one optional note. Nothing is
 # judged by the operator: stroke onsets are read from the logs (score_sw.py). The policy is NOT shown; SHOW=1 shows it.
 # The gel guard and the contact limits read the real gel and the real force in every stage.
@@ -26,7 +26,7 @@ if [ $# -ge 1 ]; then n=$1; else
   if [ $n -gt $SW_N ]; then echo "$SW_N 次已全部完成。把结果推上去：$PUSH"; exit 0; fi
 fi
 [[ "$n" =~ ^[0-9]+$ ]] && [ "$n" -ge 1 ] && [ "$n" -le $SW_N ] || { echo "序号必须在 1-$SW_N 之间" >&2; exit 2; }
-stage=$(sw_stage "$n"); set_=$(sw_set "$n"); r=$(sw_round "$n"); m=$(sw_letter "$n")
+stage=$(sw_stage "$n"); set_=$(sw_set "$n"); r=$(sw_round "$n"); m=$(sw_letter "$n"); felt=$(sw_felt "$n")
 p=${ONE_PORT:-${SW_PORT[$m]}}
 name=${BUNDLE[$m]%_9999}
 case $stage in
@@ -34,7 +34,11 @@ case $stage in
   IN) what="假柠檬 + 注入触觉";;
   WH) what="真柠檬垫高 + 屏蔽触觉";;
 esac
-who="策略不显示（盲评）"; [ "${SHOW:-0}" = 1 ] && who=${DESC[$m]}
+who="策略不显示（盲评）"
+if [ "${SHOW:-0}" = 1 ]; then
+  who=${DESC[$m]}
+  if [ "$stage" = WH ]; then if [ "$felt" = 1 ]; then who="$who，对照（不屏蔽）"; else who="$who，屏蔽触觉"; fi; fi
+fi
 echo "================ 第 $n 次（共 $SW_N 次）：$what，第 $r 轮；$who ================"
 
 [ -e "${JS:-/dev/input/js0}" ] || { echo "找不到控制器（/dev/input/js0）：接上控制器再运行。" >&2; exit 1; }
@@ -56,7 +60,7 @@ if [ "$stage" = WH ] && [ ! -s "$T/setup_real" ]; then
 fi
 if [ "$stage" = WH ]; then
   lemon=$(( (n - 61) / 6 + 1 )); spacer=$(cat "$T/setup_real")
-  if [ $(( (n - 61) % 6 )) -eq 0 ]; then echo "这一轮（6 次）用第 $lemon 个新柠檬。"; fi
+  if [ $(( (n - 61) % 6 )) -eq 0 ]; then echo "从这一次起的 6 次用第 $lemon 个新柠檬。"; fi
   read -r -p "把柠檬转到完好的一面（削过、压过的面不再用），夹回原来的高度，然后按回车: " _
 else lemon=$(cat "$T/setup_fake"); spacer=0; fi
 if [ -e "$T/regrip" ]; then
@@ -82,7 +86,7 @@ snip=""; extra=()
 case $stage in
   IN) snip=${SW_SNIPPETS[$((r - 1))]}
       extra=(--touch-override inject --touch-snippet fr3_train/peel3/sw_touch.npz --touch-snippet-name "$snip" --touch-trigger-z-mm "$SW_TRIGGER_Z");;
-  WH) extra=(--touch-override withhold);;
+  WH) [ "$felt" = 1 ] || extra=(--touch-override withhold);;   # control trials: touch as measured, no override
 esac
 base=$T/logs/$(printf %02d "$n")_${m}_${stage}
 old=$(log_of "$n"); redo=""
@@ -95,13 +99,13 @@ case $stage in
   FL) echo "什么时候按 Back：刀抬起、手臂停下以后按；刀在空中来回动不用管，让它做完。刀柄或刀刃要碰到台钳、卡住或有危险，随时按。";;
   IN) echo "这一段刀可能在离假柠檬很高的空中就开始来回动，也可能照常降到假柠檬上：都不用管，让它做完。"
       echo "什么时候按 Back：刀抬起、手臂停下以后按。刀柄或刀刃要碰到台钳、卡住或有危险，随时按。";;
-  WH) echo "这一段刀碰到柠檬后可能不削、继续往下压，直到保护自动停下（推力上限 10 N，凝胶保护 15 px）：这是预期结果之一，不要提前按 Back。"
+  WH) echo "这一段有的试验屏蔽触觉、有的不屏蔽（不显示是哪一种）。刀碰到柠檬后可能照常削，也可能不削、继续往下压，直到保护自动停下（推力上限 10 N，凝胶保护 15 px）：两种都是预期结果，不要提前按 Back。"
       echo "什么时候按 Back：刀抬起、手臂停下以后按；或者刀压着柠檬不动超过 10 秒。刀柄或刀刃要碰到台钳、柠檬被压得移位、或有危险，随时按。";;
 esac
 read -r -p "准备好了按回车开始。 " _
 trap ':' INT
 rc=0; fr3-pi05-run --checkpoint peel_force --policy-port "$p" --prompt 'peel the lemon' --execute --auto-stop \
-  --trial-log "$base.json" "${extra[@]}" || rc=$?
+  --trial-log "$base.json" ${extra[@]+"${extra[@]}"} || rc=$?
 trap - INT
 end=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get('end_reason',''))" "$base.json" 2>/dev/null || echo "无日志(rc=$rc)")
 err=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get('error') or '')" "$base.json" 2>/dev/null || true)
@@ -133,9 +137,9 @@ if [ "$stage" = IN ]; then
   fi
   echo "注入从刀尖高度 $inj mm 开始。"
 fi
-if [ "$stage" = WH ]; then
-  held=$($TOOL withheld "$base" 2>/dev/null || echo no)
-  if [ "$held" = yes ]; then echo "凝胶记到了接触，之后策略收到的是空中的触觉。"; else echo "这次凝胶没有记到接触（刀没碰到柠檬），触觉没有被屏蔽；照常记录，不用重做。"; fi
+if [ "$stage" = WH ]; then   # results.csv column "withheld": felt = control trial; yes = touch was withheld; no = the gel never registered contact
+  if [ "$felt" = 1 ]; then held=felt; else held=$($TOOL withheld "$base" 2>/dev/null || echo no); fi
+  if [ "${SHOW:-0}" = 1 ]; then echo "这一次：$held（felt = 对照，不屏蔽；yes = 已屏蔽；no = 凝胶没有记到接触，没有可屏蔽的）"; fi
 fi
 z=$($TOOL contact "$base" 2>/dev/null || true)
 if [ -n "$z" ]; then echo "刀刃碰到柠檬的高度：$z mm"; else echo "这次凝胶没有记到接触。"; fi
@@ -159,7 +163,7 @@ echo "已记入 $csv。"
 case $n in
   24) echo "假柠檬这一段做完了。下一段（第 25-60 次）装置不动、假柠檬不动，直接继续：fr3_train/peel3/trial_sw.sh";;
   42) echo "这一组服务做完了。现在到 GPU 机上换服务组：tmux kill-session -t peel3sw，再 fr3_train/peel3/serve_sw.sh P（加 --check 会先核对，约 10 分钟）。等的时候把机器人控制程序重启一次。就绪后继续：fr3_train/peel3/trial_sw.sh";;
-  60) echo "假柠檬的部分全部做完。下一段（第 61-78 次）换真柠檬 + 15 mm 垫块，脚本会提示。先把机器人控制程序重启一次，再推一次：$PUSH";;
+  60) echo "假柠檬的部分全部做完。下一段（第 61-87 次）换真柠檬 + 15 mm 垫块，脚本会提示。先把机器人控制程序重启一次，再推一次：$PUSH";;
   "$SW_N") echo "$SW_N 次全部完成。把结果推上去：$PUSH";;
   *) echo "下一次：运行 fr3_train/peel3/trial_sw.sh";;
 esac

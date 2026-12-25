@@ -3,7 +3,7 @@
 # Derived from serve_fl.sh: two server sets (sw_models.sh), checksums also from sw_sha256.txt, and the self-test now
 # includes the force-override probes (the servers must run this branch: touch injection / withholding needs it).
 #   fr3_train/peel3/serve_sw.sh D            B / D / S2 / R2 / T / U   on ports 8005-8010   (trials 1-42)
-#   fr3_train/peel3/serve_sw.sh P            A / P2 / Q2 / C / E / E2  on ports 8005-8010   (trials 43-78)
+#   fr3_train/peel3/serve_sw.sh P            A / P2 / Q2 / C / E / E2  on ports 8005-8010   (trials 43-87)
 #   fr3_train/peel3/serve_sw.sh D --check    first checksum + self-test + golden check of the six bundles (~10 min), then start
 # The robot PC checks the model name on every trial, so a wrong server cannot be run by mistake.
 # Env: MODELS (default /mnt/data/yurui/models/peel3), OPENPI_DIR (default $HOME/openpi_wine, OpenPI 15a9616 + deploy.patch),
@@ -13,7 +13,7 @@ set -euo pipefail
 FR3=$(cd "$(dirname "$0")/../.." && pwd)
 source "$FR3/fr3_train/peel3/sw_models.sh"
 { [ "${1:-}" = D ] || [ "${1:-}" = P ]; } && { [ $# -eq 1 ] || { [ $# -eq 2 ] && [ "$2" = "--check" ]; }; } \
-  || { echo "用法：fr3_train/peel3/serve_sw.sh D|P [--check]   （D = 第 1-42 次，P = 第 43-78 次）" >&2; exit 2; }
+  || { echo "用法：fr3_train/peel3/serve_sw.sh D|P [--check]   （D = 第 1-42 次，P = 第 43-87 次）" >&2; exit 2; }
 SET=$1; shift
 MODELS=${MODELS:-/mnt/data/yurui/models/peel3}
 OPENPI_DIR=${OPENPI_DIR:-$HOME/openpi_wine}

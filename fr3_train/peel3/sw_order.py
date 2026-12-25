@@ -2,9 +2,13 @@
 
     python3 fr3_train/peel3/sw_order.py
 
-Every stage is made of rounds in which each of its six policies runs once. Drawn with random.Random(20261225) under
-two rules: neighbouring trials (also across rounds of a stage, and across the two stages that share servers) are never
-two policies of the same training recipe, and over the rounds of a stage no policy sits twice in the same position.
+Stages FL and IN are made of rounds in which each of their six policies runs once. Drawn with random.Random(20261225)
+under two rules: neighbouring trials (also across rounds of a stage, and across the two stages that share servers) are
+never two policies of the same training recipe, and over the rounds of a stage no policy sits twice in the same position.
+
+Stage WH has rounds of nine trials: the six policies with touch withheld, plus the three re-timed policies once more with
+touch left as measured (the control, written with a trailing "+"). Six of the nine are re-timed, so the first rule
+becomes: neighbouring trials are never the same policy and never two controls; the second rule is kept per entry.
 """
 import random
 
@@ -35,12 +39,38 @@ def draw(rng, letters, rounds, previous=None):
             return out
 
 
+WH = SET_P + ["P2+", "Q2+", "E2+"]            # "+" = control: touch is not withheld
+
+
+def draw_wh(rng, rounds, previous):
+    """Rounds of the nine WH entries: neighbours are never the same policy nor two controls; no entry twice in a position."""
+    def ok(a, b):
+        return a.rstrip("+") != b.rstrip("+") and not (a.endswith("+") and b.endswith("+"))
+    while True:
+        out, last, used = [], previous, {m: set() for m in WH}
+        for _ in range(rounds):
+            for _attempt in range(20000):
+                perm = WH[:]
+                rng.shuffle(perm)
+                seq = [last] + perm
+                if all(ok(a, b) for a, b in zip(seq, seq[1:])) and all(i not in used[m] for i, m in enumerate(perm)):
+                    break
+            else:
+                break
+            for i, m in enumerate(perm):
+                used[m].add(i)
+            out.append(perm)
+            last = perm[-1]
+        if len(out) == rounds:
+            return out
+
+
 def main():
     rng = random.Random(20261225)
     fl = draw(rng, SET_D, 4)
     in1 = draw(rng, SET_D, 3, fl[-1][-1])
     in2 = draw(rng, SET_P, 3)
-    wh = draw(rng, SET_P, 3, in2[-1][-1])
+    wh = draw_wh(random.Random(20261226), 3, in2[-1][-1])   # its own generator: the three orders above stay as first drawn
     for name, order in (("SW_ORDER_FL", fl), ("SW_ORDER_IN1", in1), ("SW_ORDER_IN2", in2), ("SW_ORDER_WH", wh)):
         print(f"{name}=(" + " ".join('"' + " ".join(r) + '"' for r in order) + ")")
 
